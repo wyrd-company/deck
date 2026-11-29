@@ -34,6 +34,13 @@ vote add/remove delivery. `human-observations.json` names those assumptions
 separately. Missing human participation does not turn the automated scenario
 into a failure, and must be disclosed for operator acceptance.
 
+For a separate session-routing check, post from one Deck session and reply to
+that thread through Deck with a different `--session` identifier. Run
+`deck inbox` as the first session and check that it reports the reply as unread.
+Pass the captured reply event to `deck resolve --event - --json` using the same
+client configuration and store. The result should include the first session's
+identifier and omit the sending session.
+
 The CLI reads incoming activity, proves both the reported count and a separate
 inbox call are zero, then answers on each thread and reads the answers directly
 from Discord. Finally, stopping NATS must turn the running service health into
@@ -53,13 +60,8 @@ The run removes its image/container and terminates its child processes. In a
 T3 thread it records them in `ledger` as they are created. The test bot's posts
 remain as evidence; delete them separately only after review if desired.
 
-`task test:acceptance:relay` exercises the real relay/recorder subprocess path
-without external services, including failed resolution, no matching session,
-literal untrusted values, and a PATH trap that detects use of a real `t3`.
-These checks also run in `task ci`.
-`task acceptance:guards:check` breaks the failed-resolution, identifier
-preservation and absolute-recorder guards in disposable copies and requires
-their corresponding assertions to fail.
+See [Offline relay checks](relay-checks.md) to test relay changes without
+external services.
 
 `task test:acceptance:diagnostic` runs the same conversation with a native
 service process when Docker is unavailable. Its final marker is
