@@ -136,6 +136,23 @@ class ReleaseSourceTest(unittest.TestCase):
         disabled = changelog and re.search(r'^\s+disable:\s*(?!false\b)\S', changelog.group(1), re.MULTILINE)
         self.assertFalse(disabled, 'changelog.disable drops --release-notes from the GitHub release')
 
+    def test_snapshot_exercises_the_published_goreleaser_version(self):
+        workflow = (ROOT / '.github/workflows/release.yml').read_text()
+        release_pin = re.search(
+            r'uses: goreleaser/goreleaser-action@[^\n]+\n'
+            r'\s+with:\n\s+distribution: goreleaser\n\s+version: (v[\d.]+)\s*$',
+            workflow, re.MULTILINE,
+        )
+        taskfile = (ROOT / 'Taskfile.yml').read_text()
+        snapshot_pin = re.search(
+            r'^  GORELEASER: go run github\.com/goreleaser/goreleaser/v2@(v[\d.]+)\s*$',
+            taskfile, re.MULTILINE,
+        )
+        self.assertIsNotNone(release_pin, 'the release workflow must pin GoReleaser')
+        self.assertIsNotNone(snapshot_pin, 'the snapshot task must pin GoReleaser')
+        self.assertEqual(snapshot_pin[1], release_pin[1],
+                         'update the Taskfile and release workflow GoReleaser pins together')
+
     def test_docs_publish_follows_release_or_a_manual_run_only(self):
         workflow = (ROOT / '.github/workflows/publish-docs.yml').read_text()
         triggers = workflow.split('\non:\n', 1)[1].split('\npermissions:', 1)[0]
