@@ -91,6 +91,9 @@ description: >-
   appears in the document itself.
 
 
+  One `nats.creds` JWT and seed authenticate to every configured or discovered NATS server. For native NATS with TLS negotiated after `INFO`, discovery uses only server information received after TLS and NATS authentication succeed. Explicitly configured addresses remain available for startup failover. TLS verifies each configured address against its URL host. A discovered IP can inherit the DNS name used to verify the connection that announced it.
+
+
   `deck config validate` and `deck service validate` load a document without
   contacting any server and print each failure by path, as the command-line
   interface specifies. A configuration change takes effect when the process

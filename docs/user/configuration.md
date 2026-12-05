@@ -79,6 +79,7 @@ JetStream-enabled NATS server, OpenBao/Vault, and at least one Discord bot.
 | `host_key` | KV reference for an unencrypted OpenSSH ed25519 private key. |
 | `nats.servers` | NATS URLs without embedded credentials. |
 | `nats.creds` | KV reference containing the whole JWT `.creds` file. |
+| `nats.ca_file` | Optional absolute path to a PEM CA bundle. Setting it requires TLS and adds the bundle to the system trust roots. |
 | `nats.subject_prefix` | Event prefix; default `deck`. |
 | `nats.stream` | Stream name (`DECK`), event retention (`168h`), duplicate window (`2m`), replicas (`1`) and `manage` (`true`). |
 | `nats.threads` | Registry bucket (`deck-threads`), optional inactivity `max_age`, replicas (`1`) and `manage` (`true`). |
@@ -92,6 +93,10 @@ With `nats.stream.manage: true`, startup creates a missing stream and corrects
 its settings. With `manage: false`, provision it yourself. The thread bucket
 must have history 1 and no bucket TTL even when per-touch `max_age` is set.
 Restart after changing configuration or rotating a service secret.
+
+List multiple independently reachable addresses in `nats.servers` for startup failover. When a native NATS connection negotiates TLS after `INFO`, Deck learns cluster addresses only after TLS and NATS authentication succeed. If a server rejects the connection before then, Deck can try the other configured addresses.
+
+For TLS, use DNS names covered by the server certificates. An IP address listed in `nats.servers` requires a matching IP subject alternative name. With native NATS, a cluster IP discovered through a DNS seed is verified against the inherited DNS name, so each advertised node's certificate must cover any DNS name it can inherit. Every configured or discovered server must accept the same `nats.creds` credential.
 
 ```sh
 deck service validate --config ./service.yml
