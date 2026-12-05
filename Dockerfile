@@ -13,7 +13,7 @@ COPY docs/specifications/assets/events/*.schema.json ./docs/specifications/asset
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
     -ldflags="-s -w -X main.Version=${VERSION}" -o /out/deck ./cmd/deck
 
-FROM alpine:3.25
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 RUN apk add --no-cache ca-certificates && \
     addgroup -S -g 10001 deck && adduser -S -D -H -u 10001 -G deck deck && \
     mkdir -p /etc/deck
