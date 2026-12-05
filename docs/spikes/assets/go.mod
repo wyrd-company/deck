@@ -8,7 +8,7 @@ require (
 	github.com/disgoorg/disgo v0.20.0
 	github.com/disgoorg/snowflake/v2 v2.0.3
 	github.com/nats-io/nats-server/v2 v2.15.3
-	github.com/nats-io/nats.go v1.55.0
+	github.com/nats-io/nats.go v1.56.0
 	github.com/openbao/openbao/api/v2 v2.7.1
 	golang.org/x/crypto v0.59.0
 	google.golang.org/grpc v1.85.0
