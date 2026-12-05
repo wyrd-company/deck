@@ -17,6 +17,13 @@ def publish_command():
     commands = re.findall(r'^ +- run: (npm publish .*)$', job, re.MULTILINE)
     if len(commands) != 1:
         raise AssertionError(f'npm job must run exactly one npm publish, found {commands}')
+    setup = re.search(r'^      - uses: actions/setup-node@[^\n]+\n((?:^ {8,}[^\n]+\n)+)', job, re.MULTILINE)
+    if setup is None or 'registry-url: https://registry.npmjs.org\n' not in setup[1]:
+        raise AssertionError('setup-node must configure the npm registry before publishing')
+    token_env = '          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}'
+    step = f'- run: {commands[0]}\n        env:\n{token_env}'
+    if step not in job[setup.end():]:
+        raise AssertionError('npm publish must receive NODE_AUTH_TOKEN from NPM_TOKEN on its own step')
     return commands[0]
 
 
@@ -53,6 +60,7 @@ class ReleaseNpmPublishTest(unittest.TestCase):
         return {
             **inherited,
             'npm_config_cache': str(work / 'cache'),
+            'npm_config_globalconfig': str(work / 'global.npmrc'),
             'npm_config_userconfig': os.devnull,
             'npm_config_offline': 'true',
             'npm_config_update_notifier': 'false',
@@ -69,7 +77,7 @@ class ReleaseNpmPublishTest(unittest.TestCase):
             'GIT_TERMINAL_PROMPT': '0',
         }
 
-    def test_publish_command_resolves_the_packed_tarball(self):
+    def test_publish_command_resolves_the_packed_tarball_and_step_token(self):
         command = publish_command()
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
@@ -77,11 +85,22 @@ class ReleaseNpmPublishTest(unittest.TestCase):
             (work / 'dist').mkdir()
             subprocess.run(['npm', 'pack', '--ignore-scripts', '--pack-destination', 'dist', str(ROOT / 'npm')],
                            cwd=work, env=env, check=True, capture_output=True, text=True, timeout=120)
-            result = subprocess.run(['bash', '-c', f'{command} --dry-run'], cwd=work, env=env,
+            # Mirror the pinned setup-node action's generated user config.
+            npmrc = work / 'runner.npmrc'
+            npmrc.write_text('//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n'
+                             'registry=https://registry.npmjs.org/')
+            env['npm_config_userconfig'] = str(npmrc)
+            publish = ['bash', '-c', f'{command} --dry-run --loglevel notice']
+            missing_token = subprocess.run(publish, cwd=work, env={**env, 'NODE_AUTH_TOKEN': ''},
+                                           capture_output=True, text=True, timeout=120)
+            result = subprocess.run(publish, cwd=work, env={**env, 'NODE_AUTH_TOKEN': 'deck-test-token'},
                                     capture_output=True, text=True, timeout=120)
         self.assertEqual(result.returncode, 0,
                          f'npm publish must read the packed tarball as a file\n{result.stderr}')
         self.assertIn('+ @wyrd-company/deck@', result.stdout)
+        login_warning = 'requires you to be logged in to https://registry.npmjs.org'
+        self.assertIn(login_warning, missing_token.stderr)
+        self.assertNotIn(login_warning, result.stderr)
         self.assertEqual(self.requests, [], 'npm publish dry run must not reach the network')
 
 
