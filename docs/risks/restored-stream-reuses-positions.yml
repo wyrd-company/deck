@@ -42,8 +42,7 @@ description: >-
   missing and it logs the remedy): gateway activity waits in the publisher,
   messages are read back by recovery after a restart, and component uses and
   poll votes still waiting at a stop are lost. On a standalone server the
-  delete API answers only after the stream's files are removed (nats-server
-  2.15.3 jetstream_api.go:3785-3791), so waiting for the command is reliable
+  delete API answers after releasing the stream's storage path (nats-server 2.15.3 jetstream_api.go:3785-3791 and filestore.go:12284-12295), so waiting for the command is reliable
   there; clustered servers are unverified, and a restart during someone else's
   deletion can still race it.
 categories:

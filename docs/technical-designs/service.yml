@@ -399,11 +399,7 @@ proposed-design:
     it runs stream management: with manage true it updates an existing
     stream's settings, with manage false it checks the stream, and in either
     case it never creates one. Only startup creates a missing stream.
-    nats-server (2.15.3) removes a deleted stream from its account before its
-    files, and the consumer-deleted notice arrives in between, so a stream
-    created then from another connection would share the directory the
-    deletion removes and every write to it would fail; no elapsed time bounds
-    that deletion. A stream missing after startup, managed or not, leaves the
+    nats-server (2.15.3) removes a deleted stream from its account before releasing its storage path. The consumer-deleted notice can trigger a check in that window, when a create can reuse a path that is still being deleted. A stream missing after startup, managed or not, leaves the
     index unavailable: calls that read it answer UNAVAILABLE as during a
     replay, the healthcheck's index check reports `missing`, one error log per
     episode names the stream and the remedy (restart the service once the
@@ -470,8 +466,7 @@ proposed-design:
     recreate it or restore the snapshot; for a restore, delete
     `stream.generation`; then start the service, which creates the stream at
     startup when it is still missing. On a standalone server the delete API
-    answers only after the stream's files are removed (nats-server 2.15.3
-    jetstream_api.go:3785-3791), so waiting for the command is reliable there;
+    answers after releasing the stream's storage path (nats-server 2.15.3 jetstream_api.go:3785-3791 and filestore.go:12284-12295), so waiting for the command is reliable there;
     clustered servers are unverified, and a restart during someone else's
     deletion can still race it. Live delete-and-restore is unsupported: the
     consumer error cannot distinguish a restored stream with its preserved

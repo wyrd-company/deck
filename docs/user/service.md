@@ -232,10 +232,7 @@ It recovers by itself once the stream exists. Until then it keeps retrying the
 activity it has received; after a restart it reads missed messages back from
 Discord, but button presses and poll votes that were still waiting are lost.
 
-On a single NATS server, the delete command returns only after the stream's
-files are gone, so waiting for it is enough. This has not been verified on a
-clustered NATS server. A service that restarts while someone else's deletion is
-still running can still collide with it.
+On a single NATS server, the delete command returns after JetStream releases the stream's storage path. A service that restarts while someone else's deletion is still running can collide with it. The deletion timing on clustered NATS servers is unverified.
 
 The complete startup, retention and health contract is in the
 [service design](https://github.com/wyrd-company/deck/blob/main/docs/technical-designs/service.yml).
