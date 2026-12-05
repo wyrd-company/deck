@@ -77,6 +77,8 @@ Stream and bucket create/update permissions are needed when their `manage` flags
 are true. An event-only subscriber needs access to its subject and consumer API,
 without access to the registry bucket.
 
+On NATS Server 2.15, the default limit is 1,000 consumers per stream. The activity index and event subscribers share that limit. For a stream that needs more consumers, set `default_max_consumers` in the NATS server configuration, or set `max_consumers` on the stream and run the service with `nats.stream.manage: false`.
+
 Store secrets from protected files, rather than putting their values on a shell
 command line. For the paths in the annotated service example, an operator with
 an authenticated `bao` CLI and an existing `kv` KV v2 mount can write:
