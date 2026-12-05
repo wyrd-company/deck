@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -206,6 +207,15 @@ func fieldPath(tokens []string, raw any) string {
 func schemaErrors(problems *Errors, e *jsonschema.ValidationError, raw any, schema *jsonschema.Schema) {
 	path := fieldPath(e.InstanceLocation, raw)
 	switch k := e.ErrorKind.(type) {
+	case *kind.PropertyNames:
+		// Name validation has relative child errors, and v6.0.3 can report an
+		// unrelated instance location on the wrapper. The configuration schemas
+		// apply propertyNames only to maps reached through named properties.
+		if parent, ok := propertyNameParent(e.SchemaURL); ok {
+			path = parent
+		}
+		problems.add(join(path, k.Property), "invalid property name")
+		return
 	case *kind.FalseSchema:
 		// v6.0.2 reports unevaluatedProperties:false as a FalseSchema at each
 		// property. A failing $ref also leaves its valid siblings unevaluated.
@@ -239,6 +249,21 @@ func schemaErrors(problems *Errors, e *jsonschema.ValidationError, raw any, sche
 		keyword = "field constraints"
 	}
 	problems.add(path, "does not satisfy "+keyword+" in the configuration schema")
+}
+
+func propertyNameParent(schemaURL string) (string, bool) {
+	u, err := url.Parse(schemaURL)
+	if err != nil {
+		return "", false
+	}
+	tokens := strings.Split(strings.TrimPrefix(u.Fragment, "/"), "/")
+	var path string
+	unescape := strings.NewReplacer("~1", "/", "~0", "~")
+	for len(tokens) >= 3 && tokens[0] == "properties" {
+		path = join(path, unescape.Replace(tokens[1]))
+		tokens = tokens[2:]
+	}
+	return path, len(tokens) == 1 && tokens[0] == "propertyNames"
 }
 
 // pathToken escapes terminal controls in configuration-supplied field names.

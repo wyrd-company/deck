@@ -240,6 +240,69 @@ func TestExactInvalidFieldPaths(t *testing.T) {
 	}
 }
 
+func TestSchemaItemAndPropertyNameErrors(t *testing.T) {
+	const patternReason = "does not satisfy pattern in the configuration schema"
+	const nameReason = "invalid property name"
+	tests := []struct {
+		name, kind string
+		change     func(map[string]any)
+		want       Errors
+	}{
+		{
+			name: "client array items",
+			kind: "client",
+			change: func(m map[string]any) {
+				object(m["session"])["variables"] = []any{"VALID", "private value", "another private value"}
+			},
+			want: Errors{{"session.variables[1]", patternReason}, {"session.variables[2]", patternReason}},
+		},
+		{
+			name: "client map property names",
+			kind: "client",
+			change: func(m map[string]any) {
+				aliases := object(m["aliases"])
+				channels := object(aliases["channels"])
+				channels["Invalid Alias"] = "123"
+				channels["line\nfeed"] = "456"
+				object(aliases["users"])["Invalid Alias"] = "789"
+				object(m["personas"])["Invalid Persona"] = map[string]any{"name": "Display name"}
+			},
+			want: Errors{
+				{`aliases.channels."line\nfeed"`, nameReason},
+				{"aliases.channels.Invalid Alias", nameReason},
+				{"aliases.users.Invalid Alias", nameReason},
+				{"personas.Invalid Persona", nameReason},
+			},
+		},
+		{
+			name: "service array items",
+			kind: "service",
+			change: func(m map[string]any) {
+				grant := object(array(object(array(m["keys"])[1])["grants"])[0])
+				delete(grant, "server")
+				nats := object(m["nats"])
+				nats["servers"] = append(array(nats["servers"]), "nats://user:private@nats.example.internal:4222")
+			},
+			want: Errors{{"keys[1].grants[0].server", "required field is missing"}, {"nats.servers[1]", patternReason}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			raw := mutate(t, tt.kind, tt.change)
+			var err error
+			if tt.kind == "client" {
+				_, err = ParseClient(raw, "/tmp/config.yml")
+			} else {
+				_, err = ParseService(raw)
+			}
+			var got Errors
+			if !errors.As(err, &got) || !slices.Equal(got, tt.want) {
+				t.Fatalf("errors %#v, want %#v", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestVaultAddressRejectsQueryAndFragment(t *testing.T) {
 	for _, base := range []string{"https://vault.example", "http://127.0.0.1:8200", "unix:///run/bao.sock"} {
 		if err := ValidateVaultAddress(base); err != nil {
