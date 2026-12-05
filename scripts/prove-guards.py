@@ -51,6 +51,14 @@ def main():
     parser.add_argument('--integration', action='store_true')
     args = parser.parse_args()
     require_pass(['go', 'test', '-count=1', './cmd/deck', './internal/config', './internal/vault', './internal/transport'])
+    ci_workflow = '.github/workflows/ci.yml'
+    ci_go_pins = [
+        line.strip()
+        for line in (ROOT / ci_workflow).read_text().splitlines()
+        if line.lstrip().startswith('go-version:')
+    ]
+    if len(ci_go_pins) != 1:
+        raise RuntimeError(f'expected one explicit Go pin in {ci_workflow}')
     probes = [
         ('validation diagnostic file prefix', 'cmd/deck/main.go',
          'lines = append(lines, path+": "+field.Error())',
@@ -112,8 +120,8 @@ def main():
          'if p, ok := peer.FromContext(ctx); ok {',
          'if name,ok:=ctx.Value(keyContext{}).(string);ok{return name}; if p, ok := peer.FromContext(ctx); ok {',
          ['go', 'test', '-count=1', '-run', '^TestCallingKey$', './internal/transport']),
-        ('CI compiler module coverage', '.github/workflows/ci.yml',
-         'go-version: "1.27.3"', 'go-version: "1.27.1"',
+        ('CI compiler module coverage', ci_workflow,
+         ci_go_pins[0], 'go-version: "1.27.1"',
          ['python3', 'scripts/check-ci-go.py'], 'CI Go 1.27.1 is older'),
         ('missing identity stays empty' , 'internal/transport/identity.go', '\n\treturn ""\n}', '\n\treturn "attacker"\n}',
          ['go', 'test', '-count=1', '-run', '^TestCallingKey$', './internal/transport']),
