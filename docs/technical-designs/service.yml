@@ -114,7 +114,7 @@ design-challenges:
     oldest message is answered with horizon_passed, and the client reads what
     fell out with ListHistory.
   consumer-reset-coverage: >-
-    Source analysis for nats.go v1.55.0, jetstream/ordered.go:207-235:
+    Source analysis for nats.go v1.56.0, jetstream/ordered.go:207-237:
     ErrNoHeartbeat is reported to ConsumeErrHandler (lines 211-212) and resets
     the consumer (line 224); ErrConsumerDeleted is reported and resets it
     (line 226); nats.ErrNoResponders is reported and resets it (line 228). The
@@ -131,8 +131,7 @@ design-challenges:
     lost consumer-deleted notice, and a reset that keeps retrying silently,
     are caught by the index's audit (activity-index) within 10 seconds. Re-run
     stream-recreation and this source audit on every nats.go upgrade. Source
-    references are the v1.55.0 files in
-    https://github.com/nats-io/nats.go/tree/v1.55.0, not unversioned sources.
+    references are the files in https://github.com/nats-io/nats.go/tree/v1.56.0.
   own-messages: >-
     A message deck sends is published by its send, the one path that knows its
     key, the key's fingerprint and the client's nonce. The gateway's and
@@ -388,9 +387,9 @@ proposed-design:
     synchronization. A coalesced wakeup cannot clear a newer due count: the
     worker atomically opens the gate only when its completed check still
     covers the current count, otherwise it checks again. Use the connection's
-    ReconnectHandler callback, queued by nats.go:3621-3622, whose callback
-    queue appends work (nats.go:3712-3743). Do not use a bounded StatusChanged
-    channel for this trigger: nats.go:6885-6898 drops notifications when its
+    ReconnectHandler callback, queued by nats.go:3749-3750, whose callback
+    queue appends work (nats.go:3840-3871). A bounded StatusChanged
+    channel (nats.go:7069-7083) drops notifications when its
     buffer is full. The error callback never stops or replaces the consumer
     itself, because nats.go calls it while holding its consumer lock. The
     worker invalidates the old context's application token, stops the old
