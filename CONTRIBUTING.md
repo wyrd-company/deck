@@ -9,7 +9,7 @@ Remove credentials, private keys and bot tokens from configurations and recordin
 ## Setting up
 
 Open the repository in its [devcontainer](.devcontainer/devcontainer.json), which
-installs the check tools and hooks. For an existing environment, install Go 1.27.3
+installs the check tools and hooks. For an existing environment, install Go 1.27.4
 or newer, Node.js 22+, Python 3 and [Task](https://taskfile.dev/installation/), then run:
 
 ```sh
