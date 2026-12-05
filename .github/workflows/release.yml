@@ -93,7 +93,7 @@ jobs:
           if-no-files-found: error
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '24'
+          node-version: '26'
       - name: Pack npm wrapper at the release version
         run: |
           npm version "$RELEASE_TAG" --no-git-tag-version --ignore-scripts --prefix npm
@@ -118,7 +118,7 @@ jobs:
           path: dist
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '24'
+          node-version: '26'
           registry-url: https://registry.npmjs.org
       # A ./ prefix keeps npm from reading dist/<file>.tgz as a GitHub repository.
       - run: npm publish ./dist/wyrd-company-deck-*.tgz --provenance --access public
