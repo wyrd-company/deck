@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	wishssh "charm.land/ssh"
 	"github.com/wyrd-company/deck/internal/api/deckv1"
 	"github.com/wyrd-company/deck/internal/config"
 	"github.com/wyrd-company/deck/internal/vault"
@@ -156,6 +157,11 @@ func serveTest(t *testing.T, keys []config.Key, host ssh.Signer, handler deckv1.
 	if err != nil {
 		t.Fatal(err)
 	}
+	return serveTestServer(t, server)
+}
+
+func serveTestServer(t *testing.T, server *Server) string {
+	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -521,20 +527,45 @@ func TestSSHProtocolBoundary(t *testing.T) {
 		t.Fatal("password accepted")
 	}
 }
+
+type countingHostSigner struct {
+	ssh.Signer
+	signatures atomic.Int32
+}
+
+func (s *countingHostSigner) Sign(random io.Reader, data []byte) (*ssh.Signature, error) {
+	s.signatures.Add(1)
+	return s.Signer.Sign(random, data)
+}
+
 func TestCallLifetimeAndSize(t *testing.T) {
-	signer, host := testHost(t), testHost(t)
+	signer := testHost(t)
+	host := &countingHostSigner{Signer: testHost(t)}
 	keys := []config.Key{{Name: "client", PublicKey: DescribeKey(signer.PublicKey(), "").PublicKey}}
 	cfg := &config.Client{Service: config.ServiceEndpoint{HostKey: DescribeKey(host.PublicKey(), "").PublicKey}}
-	cfg.Service.Address = serveTest(t, keys, host, &probeHandler{})
+	server, err := NewServer(keys, host, &probeHandler{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Force SSH to rekey during the 5 MiB response on the pinned connection.
+	server.ssh.ServerConfigCallback = func(wishssh.Context) *ssh.ServerConfig {
+		return &ssh.ServerConfig{Config: ssh.Config{RekeyThreshold: 1 << 20}}
+	}
+	cfg.Service.Address = serveTestServer(t, server)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	conn, err := dialSigner(ctx, cfg, signer, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer conn.Close()
+	before := host.signatures.Load()
 	result, err := conn.API.ListChannels(ctx, &deckv1.ListChannelsRequest{})
 	if err != nil || len(result.GetChannels()) != 1 || len(result.Channels[0].Name) != 5<<20 {
 		t.Fatalf("large response: %v", err)
+	}
+	if host.signatures.Load() <= before {
+		t.Fatal("SSH did not rekey during the large response")
 	}
 	_ = conn.Close()
 	conn, err = dialSigner(ctx, cfg, signer, 50*time.Millisecond)
