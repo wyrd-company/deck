@@ -93,7 +93,7 @@ jobs:
           if-no-files-found: error
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: '24'
+          node-version: '26'
       - name: Pack npm wrapper at the release version
         run: |
           npm version "$RELEASE_TAG" --no-git-tag-version --ignore-scripts --prefix npm
@@ -118,7 +118,7 @@ jobs:
           path: dist
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: '24'
+          node-version: '26'
           registry-url: https://registry.npmjs.org
       # setup-node writes an .npmrc placeholder that npm resolves from this step's token.
       # A ./ prefix keeps npm from reading dist/<file>.tgz as a GitHub repository.
