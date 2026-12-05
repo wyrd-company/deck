@@ -364,7 +364,7 @@ var errStreamMissing = errors.New("activity stream missing")
 // stream (runtime's EnsureStream); after it, a check updates an existing
 // stream's settings when nats.stream.manage is true and otherwise checks it,
 // and a missing stream is errStreamMissing, never created here. nats-server
-// (v2.11.9 stream.stop) removes a deleted stream from its account before it
+// (v2.15.3 stream.stop) removes a deleted stream from its account before it
 // removes the stream's files, and the consumer-deleted notice that triggers
 // this check arrives in between: a stream created then from this connection
 // would share the directory the deletion removes, and every write to it
