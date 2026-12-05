@@ -1,8 +1,9 @@
-"""Run the Release workflow's npm publish command against a packed wrapper, offline."""
+"""Run the Release workflow's npm packaging and publish commands offline."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -10,6 +11,16 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / '.github/workflows/release.yml'
+RELEASE_TAG = '1.2.3'
+
+
+def pack_commands():
+    step = re.search(r'^      - name: Pack npm wrapper at the release version\n'
+                     r'        run: \|\n((?:^ {10}[^\n]+\n)+)',
+                     WORKFLOW.read_text(), re.MULTILINE)
+    if step is None:
+        raise AssertionError('release job must include the npm wrapper packaging step')
+    return step[1]
 
 
 def publish_command():
@@ -82,9 +93,14 @@ class ReleaseNpmPublishTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             env = self.environment(work)
+            shutil.copytree(ROOT / 'npm', work / 'npm')
             (work / 'dist').mkdir()
-            subprocess.run(['npm', 'pack', '--ignore-scripts', '--pack-destination', 'dist', str(ROOT / 'npm')],
-                           cwd=work, env=env, check=True, capture_output=True, text=True, timeout=120)
+            pack = subprocess.run(['bash', '-e', '-c', pack_commands()], cwd=work,
+                                  env={**env, 'RELEASE_TAG': RELEASE_TAG},
+                                  capture_output=True, text=True, timeout=120)
+            self.assertEqual(pack.returncode, 0, f'npm release packaging failed\n{pack.stderr}')
+            self.assertTrue((work / 'dist' / f'wyrd-company-deck-{RELEASE_TAG}.tgz').is_file(),
+                            'npm packaging must use the release tag as the tarball version')
             # Mirror the pinned setup-node action's generated user config.
             npmrc = work / 'runner.npmrc'
             npmrc.write_text('//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n'
@@ -97,7 +113,7 @@ class ReleaseNpmPublishTest(unittest.TestCase):
                                     capture_output=True, text=True, timeout=120)
         self.assertEqual(result.returncode, 0,
                          f'npm publish must read the packed tarball as a file\n{result.stderr}')
-        self.assertIn('+ @wyrd-company/deck@', result.stdout)
+        self.assertIn(f'+ @wyrd-company/deck@{RELEASE_TAG}', result.stdout.splitlines())
         login_warning = 'requires you to be logged in to https://registry.npmjs.org'
         self.assertIn(login_warning, missing_token.stderr)
         self.assertNotIn(login_warning, result.stderr)
