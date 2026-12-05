@@ -38,7 +38,9 @@ func TestPersistenceAndResolve(t *testing.T) {
 	if err = s.Pending(testSession(), "B", "pending", "reply", 10); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
 	s, err = OpenReadOnly(path)
 	if err != nil {
 		t.Fatal(err)
@@ -99,7 +101,16 @@ func TestCursorEpochAndConcurrentReaders(t *testing.T) {
 				db = s2
 			}
 			if err := db.Advance(testSession(), []uint64{10}, &pb.StreamPosition{Epoch: 100, Sequence: seq}); err != nil {
-				t.Error(err)
+				t.Errorf("advance cursor to %d: %v", seq, err)
+				return
+			}
+			threads, err := db.Threads(testSession())
+			if err != nil {
+				t.Errorf("read threads after advancing cursor to %d: %v", seq, err)
+				return
+			}
+			if len(threads) != 1 || threads[0].After.Epoch != 100 || threads[0].After.Sequence < seq {
+				t.Errorf("threads after advancing cursor to %d: %+v", seq, threads)
 			}
 		}(i)
 	}
