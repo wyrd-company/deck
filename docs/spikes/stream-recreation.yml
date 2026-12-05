@@ -42,8 +42,8 @@ environment:
     loopback port with a temporary file store, removes the store and stops
     the server on exit. No Discord connection or credentials are used.
   tools:
-    - Go 1.27.3, linux/amd64
-    - Embedded nats-server v2.11.9 and nats.go v1.55.0, pinned in the spike module's go.mod
+    - Go 1.27.4, linux/amd64
+    - Embedded nats-server v2.15.3 and nats.go v1.55.0, pinned in the spike module's go.mod
 findings:
   consumer-error:
     verdict: confirmed
