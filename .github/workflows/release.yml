@@ -154,7 +154,8 @@ jobs:
   image:
     name: Publish multi-arch service image
     needs: release
-    # docker/build-push-action v7 uses Node 24 and requires Actions Runner v2.327.1 or later.
+    # docker/login-action v4 and docker/build-push-action v7 use Node.js 24
+    # and require Actions Runner v2.327.1 or newer.
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
