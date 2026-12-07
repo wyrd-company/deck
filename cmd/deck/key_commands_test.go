@@ -23,7 +23,7 @@ import (
 	"github.com/wyrd-company/deck/internal/cli"
 	"github.com/wyrd-company/deck/internal/transport"
 	"github.com/wyrd-company/deck/internal/vault"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 	"golang.org/x/crypto/ssh"
 )
 

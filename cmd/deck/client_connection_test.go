@@ -25,7 +25,7 @@ import (
 	"github.com/wyrd-company/deck/internal/config"
 	"github.com/wyrd-company/deck/internal/session"
 	"github.com/wyrd-company/deck/internal/store"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 	"golang.org/x/crypto/ssh"
 	"google.golang.org/grpc"
 )
