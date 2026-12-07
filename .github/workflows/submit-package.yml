@@ -36,6 +36,7 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository)
+    # download-artifact uses Node.js 24 and requires Actions Runner v2.327.1+.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -81,6 +82,8 @@ jobs:
         with:
           name: package-release-manifest
           path: handoff
+          skip-decompress: false
+          digest-mismatch: error
           github-token: ${{ secrets.GITHUB_TOKEN }}
           run-id: ${{ steps.release_run.outputs.run_id }}
 

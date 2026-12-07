@@ -62,7 +62,60 @@ jobs:
             dist/*.rpm
             dist/checksums.txt
             dist/homebrew/Formula/deck.rb
+          archive: true
           if-no-files-found: error
+  release-artifacts:
+    name: Release artifact transfer (${{ matrix.artifact }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    strategy:
+      matrix:
+        include:
+          - artifact: npm-package
+            source: dist/wyrd-company-deck-0.0.0.tgz
+            upload: dist/wyrd-company-deck-*.tgz
+            destination: dist
+            rest-api: false
+          - artifact: homebrew-formula
+            source: dist/homebrew/Formula/deck.rb
+            upload: dist/homebrew/Formula/deck.rb
+            destination: homebrew
+            rest-api: false
+          - artifact: package-release-manifest
+            source: dist/release-manifest.json
+            upload: dist/release-manifest.json
+            destination: handoff
+            rest-api: true
+    steps:
+      - name: Create a fixture at the release upload path
+        env:
+          SOURCE: ${{ matrix.source }}
+        run: |
+          mkdir -p "fixture/$(dirname "$SOURCE")"
+          printf 'Release artifact fixture for %s\n' "$SOURCE" > "fixture/$SOURCE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: fixture/${{ matrix.upload }}
+          archive: true
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.destination }}
+          skip-decompress: false
+          digest-mismatch: error
+          # Exercise the submission workflow's REST download with a CI artifact.
+          github-token: ${{ matrix.rest-api && secrets.GITHUB_TOKEN || '' }}
+          run-id: ${{ github.run_id }}
+      - name: Verify the file is intact at the consumer's path
+        env:
+          SOURCE: ${{ matrix.source }}
+          DESTINATION: ${{ matrix.destination }}
+        run: cmp "fixture/$SOURCE" "$DESTINATION/${SOURCE##*/}"
   config-home-macos:
     name: macOS configuration home (CGO disabled)
     runs-on: macos-latest
