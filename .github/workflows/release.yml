@@ -79,14 +79,14 @@ jobs:
           python3 scripts/create-release-manifest.py --artifacts-dir dist --version "$RELEASE_TAG" --commit "$(git rev-parse HEAD)" --output dist/release-manifest.json
           python3 scripts/create-homebrew-formula.py --artifacts-dir dist --version "$RELEASE_TAG" --output dist/homebrew/Formula/deck.rb
       - name: Retain package handoff for the submission workflow
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: package-release-manifest
           path: dist/release-manifest.json
           if-no-files-found: error
           retention-days: 90
       - name: Retain generated Homebrew formula
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: homebrew-formula
           path: dist/homebrew/Formula/deck.rb
@@ -99,7 +99,7 @@ jobs:
           npm version "$RELEASE_TAG" --no-git-tag-version --ignore-scripts --prefix npm
           npm pack --ignore-scripts --pack-destination dist ./npm
       - name: Retain exact npm package
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: npm-package
           path: dist/wyrd-company-deck-*.tgz
@@ -112,7 +112,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: npm-package
           path: dist
@@ -130,7 +130,7 @@ jobs:
     needs: release
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: homebrew-formula
           path: homebrew

@@ -53,7 +53,7 @@ jobs:
       - name: Build all archives, DEB/RPM packages, and Homebrew formula
         run: go run github.com/go-task/task/v3/cmd/task@v3.52.0 release:snapshot
       - name: Preserve non-published release artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-snapshot
           path: |
