@@ -10,7 +10,7 @@
       "npmVersion": "none"
     },
     "ghcr.io/devcontainers/features/python:1": {
-      "version": "3.15.2"
+      "version": "3.15.3"
     },
     "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
   },
