@@ -2,7 +2,7 @@ module github.com/wyrd-company/deck
 
 go 1.27.1
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	charm.land/ssh v0.4.3
