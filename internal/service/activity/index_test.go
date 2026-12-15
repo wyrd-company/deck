@@ -114,7 +114,8 @@ func newFixture(t *testing.T, manage bool) *fixture {
 	}
 	t.Cleanup(conn.Close)
 	f.conn = conn
-	if f.service, err = jetstream.New(conn); err != nil {
+	// A request interrupted by the relay must time out before Until's deadline.
+	if f.service, err = jetstream.New(conn, jetstream.WithDefaultTimeout(time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = EnsureStream(context.Background(), admin, natsCfg(true)); err != nil {
