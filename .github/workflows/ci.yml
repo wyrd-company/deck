@@ -64,14 +64,14 @@ jobs:
             dist/homebrew/Formula/deck.rb
           archive: true
           if-no-files-found: error
-  release-artifacts:
-    name: Release artifact transfer (${{ matrix.artifact }})
+  release-artifact-fixtures:
+    name: Upload release artifact fixture (${{ matrix.artifact }})
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: read
     strategy:
-      matrix:
+      matrix: &release_artifacts
         include:
           - artifact: npm-package
             source: dist/wyrd-company-deck-0.0.0.tgz
@@ -102,6 +102,17 @@ jobs:
           archive: true
           if-no-files-found: error
           retention-days: 1
+  release-artifacts:
+    name: Release artifact transfer (${{ matrix.artifact }})
+    needs: release-artifact-fixtures
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix: *release_artifacts
+    steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: ${{ matrix.artifact }}
@@ -115,7 +126,7 @@ jobs:
         env:
           SOURCE: ${{ matrix.source }}
           DESTINATION: ${{ matrix.destination }}
-        run: cmp "fixture/$SOURCE" "$DESTINATION/${SOURCE##*/}"
+        run: printf 'Release artifact fixture for %s\n' "$SOURCE" | cmp - "$DESTINATION/${SOURCE##*/}"
   config-home-macos:
     name: macOS configuration home (CGO disabled)
     runs-on: macos-latest
