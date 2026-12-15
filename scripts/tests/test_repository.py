@@ -1,18 +1,72 @@
 """Behavioral checks for contributor automation."""
+import hashlib
+import http.client
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import io
 import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import signal
 import socket
 import subprocess
 import sys
+import tarfile
 import tempfile
+import threading
 import time
 import unittest
+from unittest.mock import patch
+import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+class OpenBaoInstallerTests(unittest.TestCase):
+    def test_complete_archive_installs_and_interrupted_download_preserves_it(self):
+        binary = b"synthetic OpenBao binary"
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w:gz") as package:
+            entry = tarfile.TarInfo("bao")
+            entry.size = len(binary)
+            package.addfile(entry, io.BytesIO(binary))
+        archive = buffer.getvalue()
+        installer = runpy.run_path(str(ROOT / "scripts/install-openbao.py"))
+
+        class ArchiveHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(archive)))
+                self.end_headers()
+                self.wfile.write(archive if self.path == "/complete" else archive[:-1])
+
+        with tempfile.TemporaryDirectory() as directory, HTTPServer(("127.0.0.1", 0), ArchiveHandler) as server:
+            target = Path(directory) / ".local/bin/bao"
+            address = f"http://127.0.0.1:{server.server_port}"
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                with (
+                    patch("platform.system", return_value="Linux"),
+                    patch("platform.machine", return_value="x86_64"),
+                    patch.object(Path, "home", return_value=Path(directory)),
+                    patch.dict(installer["CHECKSUMS"], {("linux", "amd64"): hashlib.sha256(archive).hexdigest()}),
+                    patch("urllib.request.urlopen") as download,
+                ):
+                    download.side_effect = lambda url, timeout: opener.open(f"{address}/complete", timeout=timeout)
+                    installer["main"]()
+                    self.assertEqual(target.read_bytes(), binary)
+
+                    download.side_effect = lambda url, timeout: opener.open(f"{address}/interrupted", timeout=timeout)
+                    with self.assertRaises(http.client.IncompleteRead):
+                        installer["main"]()
+                    self.assertEqual(target.read_bytes(), binary)
+            finally:
+                server.shutdown()
+                thread.join()
 
 
 class DevelopmentTaskTests(unittest.TestCase):
