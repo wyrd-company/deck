@@ -471,6 +471,71 @@ func (h *probeHandler) Listen(_ *deckv1.ListenRequest, stream grpc.ServerStreami
 	<-stream.Context().Done()
 	return stream.Context().Err()
 }
+
+func TestSSHKeyExchangeWithoutMLKEM(t *testing.T) {
+	signer, host := testHost(t), testHost(t)
+	keys := []config.Key{{Name: "client", PublicKey: DescribeKey(signer.PublicKey(), "").PublicKey}}
+	for _, peer := range []struct {
+		name      string
+		exchanges []string
+	}{
+		{"classical algorithms", []string{"curve25519-sha256", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521"}},
+		{"Curve25519 only", []string{"curve25519-sha256"}},
+	} {
+		t.Run("Deck client with "+peer.name, func(t *testing.T) {
+			server, err := NewServer(keys, host, &identityHandler{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			server.ssh.ServerConfigCallback = func(wishssh.Context) *ssh.ServerConfig {
+				return &ssh.ServerConfig{Config: ssh.Config{KeyExchanges: peer.exchanges}}
+			}
+			cfg := &config.Client{Service: config.ServiceEndpoint{
+				Address: serveTestServer(t, server), HostKey: DescribeKey(host.PublicKey(), "").PublicKey,
+			}}
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			conn, err := dialSigner(ctx, cfg, signer, 3*time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			negotiated, ok := conn.ssh.Conn.(ssh.AlgorithmsConnMetadata)
+			if !ok {
+				t.Fatal("SSH connection did not expose negotiated algorithms")
+			}
+			t.Logf("negotiated %s", negotiated.Algorithms().KeyExchange)
+			result, err := conn.API.ListChannels(ctx, &deckv1.ListChannelsRequest{})
+			if err != nil || len(result.GetChannels()) != 1 || result.GetChannels()[0].GetName() != "client" {
+				t.Fatalf("ListChannels = %v, %v", result, err)
+			}
+		})
+	}
+
+	t.Run("Curve25519-only client with Deck server", func(t *testing.T) {
+		address := serveTest(t, keys, host, &identityHandler{})
+		client, err := ssh.Dial("tcp", address, &ssh.ClientConfig{
+			Config:          ssh.Config{KeyExchanges: []string{"curve25519-sha256"}},
+			User:            "deck",
+			Auth:            []ssh.AuthMethod{ssh.PublicKeys(signer)},
+			HostKeyCallback: ssh.FixedHostKey(host.PublicKey()),
+			Timeout:         3 * time.Second,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer client.Close()
+		session, err := client.NewSession()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer session.Close()
+		if err := session.RequestSubsystem(subsystem); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
 func TestSSHProtocolBoundary(t *testing.T) {
 	signer, host := testHost(t), testHost(t)
 	address := serveTest(t, []config.Key{{Name: "client", PublicKey: DescribeKey(signer.PublicKey(), "").PublicKey}}, host, &probeHandler{})
