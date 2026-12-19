@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -454,7 +455,16 @@ func (b *baoFixture) storeHost(t *testing.T, raw []byte) {
 
 type probeHandler struct {
 	deckv1.UnimplementedDeckServiceServer
-	wait bool
+	wait           bool
+	wantAttachment []byte
+}
+
+func (h *probeHandler) Reply(_ context.Context, req *deckv1.ReplyRequest) (*deckv1.ReplyResponse, error) {
+	files := req.GetContent().GetFiles()
+	if len(files) != 1 || !bytes.Equal(files[0].GetData(), h.wantAttachment) {
+		return nil, status.Error(codes.InvalidArgument, "attachment bytes changed in transit")
+	}
+	return &deckv1.ReplyResponse{}, nil
 }
 
 func (h *probeHandler) ListChannels(ctx context.Context, _ *deckv1.ListChannelsRequest) (*deckv1.ListChannelsResponse, error) {
@@ -608,7 +618,8 @@ func TestCallLifetimeAndSize(t *testing.T) {
 	host := &countingHostSigner{Signer: testHost(t)}
 	keys := []config.Key{{Name: "client", PublicKey: DescribeKey(signer.PublicKey(), "").PublicKey}}
 	cfg := &config.Client{Service: config.ServiceEndpoint{HostKey: DescribeKey(host.PublicKey(), "").PublicKey}}
-	server, err := NewServer(keys, host, &probeHandler{})
+	attachment := bytes.Repeat([]byte("deck!"), 1<<20)
+	server, err := NewServer(keys, host, &probeHandler{wantAttachment: attachment})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -631,6 +642,12 @@ func TestCallLifetimeAndSize(t *testing.T) {
 	}
 	if host.signatures.Load() <= before {
 		t.Fatal("SSH did not rekey during the large response")
+	}
+	_, err = conn.API.Reply(ctx, &deckv1.ReplyRequest{
+		Content: &deckv1.Content{Files: []*deckv1.File{{Name: "attachment.txt", Data: attachment}}},
+	})
+	if err != nil {
+		t.Fatalf("large request: %v", err)
 	}
 	_ = conn.Close()
 	conn, err = dialSigner(ctx, cfg, signer, 50*time.Millisecond)
