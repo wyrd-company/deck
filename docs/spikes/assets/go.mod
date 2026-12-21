@@ -5,7 +5,7 @@ go 1.27.3
 require (
 	charm.land/ssh v0.4.3
 	charm.land/wish/v2 v2.0.6
-	github.com/disgoorg/disgo v0.20.0
+	github.com/disgoorg/disgo v0.21.0
 	github.com/disgoorg/snowflake/v2 v2.0.3
 	github.com/nats-io/nats-server/v2 v2.15.4
 	github.com/nats-io/nats.go v1.56.0

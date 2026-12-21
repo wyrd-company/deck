@@ -7,7 +7,7 @@ toolchain go1.27.5
 require (
 	charm.land/ssh v0.4.3
 	charm.land/wish/v2 v2.0.6
-	github.com/disgoorg/disgo v0.20.0
+	github.com/disgoorg/disgo v0.21.0
 	github.com/disgoorg/snowflake/v2 v2.0.3
 	github.com/gorilla/websocket v1.5.3
 	github.com/nats-io/jwt/v2 v2.9.1
