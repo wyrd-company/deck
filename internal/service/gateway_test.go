@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/disgoorg/disgo/bot"
+	d "github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/gateway"
 	"github.com/disgoorg/snowflake/v2"
 	pb "github.com/wyrd-company/deck/internal/api/deckv1"
@@ -205,6 +206,34 @@ func TestHeldEventsReleasedOnRegistration(t *testing.T) {
 	time.Sleep(discord.SettleWindow + 1500*time.Millisecond)
 	registerBot(t, g.reg, never, 10, "a", never)
 	g.eventually(t, 1)
+}
+
+func TestGatewayCachesChannelsAndMembersAfterGuildCreate(t *testing.T) {
+	g := setupGateways(t)
+	registerBot(t, g.reg, 201, 20, "a", 201)
+	cache := g.h.bots["a"].(*discord.Client).Bot.Caches
+	testutil.Until(t, func() bool {
+		_, ok := cache.Member(1, 7)
+		return ok
+	})
+
+	// A new GUILD_CREATE refreshes channels and threads but may omit a member
+	// that Deck already knows. A subsequent vote should still have its author.
+	guild := testutil.Guild()
+	guild["threads"] = []any{threadJSON("201", "20")}
+	delete(guild, "members")
+	g.fakeGW["a"].Dispatch("GUILD_CREATE", guild)
+	g.fakeGW["a"].Dispatch("MESSAGE_POLL_VOTE_ADD", voteEvent(201, 202, 1))
+
+	vote := g.eventually(t, 1)[0].a
+	if vote.GetPollVote() == nil || vote.GetAuthor().GetUsername() != "person" {
+		t.Fatalf("vote lost its cached author after GUILD_CREATE: %v", vote)
+	}
+	for id, want := range map[snowflake.ID]d.ChannelType{20: d.ChannelTypeGuildText, 201: d.ChannelTypeGuildPublicThread} {
+		if channel, ok := cache.Channel(id); !ok || channel.Type() != want {
+			t.Fatalf("cached channel %d = %v, want type %v", id, channel, want)
+		}
+	}
 }
 
 // A deck send is published once, by the send, with sent_by, sender_key and
