@@ -173,9 +173,8 @@ func (g *Gateway) enter() bool {
 // such as a component acknowledgement in flight, so the publisher and the
 // bot's REST client stay open until they end. After budget it cancels their
 // acknowledgements and waits grace more; it reports whether they all ended.
-// A caller must not close the bot's REST client while one is still running:
-// closing disgo's rate limiter deadlocks a request in flight (see
-// DISGO-WORKAROUND(rest-close-deadlock)).
+// closing the bot's REST client would prevent a callback that is still running
+// from issuing or retrying a request.
 func (g *Gateway) JoinCallbacks(budget, grace time.Duration) bool {
 	done := make(chan struct{})
 	go func() { g.calls.Wait(); close(done) }()

@@ -248,9 +248,8 @@ func (r *Runtime) Close() {
 		cancel()
 		// Gateway callbacks still running, such as a component
 		// acknowledgement in flight, finish before the publisher and the bot
-		// clients they use close; a bot whose callback outlives the budget
-		// keeps its REST client open (DISGO-WORKAROUND(rest-close-deadlock),
-		// see wyrd-company/deck#16).
+		// clients they use close. If a callback outlives the budget, keep its
+		// REST client open so it can still issue or retry its request.
 		leftOpen := map[string]bool{}
 		var joins sync.WaitGroup
 		var joined sync.Mutex
@@ -306,7 +305,8 @@ func (r *Runtime) Close() {
 		if r.Registry != nil {
 			r.Registry.Close()
 		}
-		// DISGO-WORKAROUND(rest-close-deadlock): bot clients close only after sends and gateway work finished; see wyrd-company/deck#16 (upstream disgoorg/disgo#661).
+		// Closing a bot's REST client stops it from admitting new requests,
+		// including retries, so close it after sends and gateway work finish.
 		ctx, cancel = within(500 * time.Millisecond)
 		for name, b := range r.Bots {
 			if !leftOpen[name] {

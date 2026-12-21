@@ -44,6 +44,7 @@ type fakeDiscord struct {
 	mu               sync.Mutex
 	requests         []request
 	reject           int
+	retryAfter       string
 	lose             bool
 	pollFail         bool
 	already          bool
@@ -86,6 +87,7 @@ func (f *fakeDiscord) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.requests = append(f.requests, request{r.Method, r.URL.RequestURI(), body})
 	reject, lose, pollFail, already, block, entered, onSend := f.reject, f.lose, f.pollFail, f.already, f.block, f.entered, f.onSend
+	retryAfter := f.retryAfter
 	archived, locked := f.archived, f.locked
 	metadataStatus, metadataCode := f.metadataStatus, f.metadataCode
 	startReject, startLose, historyMore, threadName := f.startReject, f.startLose, f.historyMore, f.threadName
@@ -207,6 +209,12 @@ func (f *fakeDiscord) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if reject != 0 {
 		w.WriteHeader(400)
 		respond(map[string]any{"code": reject, "message": "sensitive upstream text fake-bot-token", "errors": map[string]any{"content": map[string]any{"_errors": []any{map[string]any{"message": "fake-bot-token", "code": "BAD"}}}}})
+		return
+	}
+	if retryAfter != "" {
+		w.Header().Set("Retry-After", retryAfter)
+		w.WriteHeader(http.StatusTooManyRequests)
+		respond(map[string]any{"message": "rate limited"})
 		return
 	}
 	switch path {
@@ -574,6 +582,27 @@ func TestKnownFailureRemovesFirstTouch(t *testing.T) {
 		t.Fatal("failed first reply touched thread")
 	}
 }
+
+func TestRateLimitedFirstReplyDoesNotTouchThread(t *testing.T) {
+	s := setup(t)
+	s.fake.mu.Lock()
+	s.fake.retryAfter = "60"
+	s.fake.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(s.ctx, 5*time.Second)
+	defer cancel()
+	_, err := s.client.Reply(ctx, &pb.ReplyRequest{Thread: &pb.ThreadRef{Bot: "a", ThreadId: 100}, Content: content(), Nonce: "rateLimit"})
+	if status.Code(err) != codes.ResourceExhausted {
+		t.Fatalf("reply status = %v, want ResourceExhausted", err)
+	}
+	if posts := s.fake.posts(); len(posts) != 1 || posts[0].path != "/channels/100/messages" {
+		t.Fatalf("Discord writes = %v, want only the initial reply attempt", posts)
+	}
+	if _, ok := s.reg.Lookup(100); ok {
+		t.Fatal("rate-limited first reply touched thread")
+	}
+}
+
 func TestContentValidationAndConversion(t *testing.T) {
 	embed, _ := structpb.NewStruct(map[string]any{"title": "extra"})
 	component, _ := structpb.NewStruct(map[string]any{"type": 1, "components": []any{map[string]any{"type": 2, "style": 1, "label": "Press", "custom_id": "button"}}})

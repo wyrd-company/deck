@@ -168,9 +168,6 @@ func TestCloseFinishesSendsBeforeResources(t *testing.T) {
 			t.Fatal("send canceled by shutdown", err)
 		}
 	case <-time.After(5 * time.Second):
-		// disgo's REST client deadlocks a request still in flight when it is
-		// closed, so a send outliving the bot clients never returns.
-		// DISGO-WORKAROUND(rest-close-deadlock): bounds the wait on a request that closing the REST client deadlocks; see wyrd-company/deck#16 (upstream disgoorg/disgo#661).
 		t.Fatal("the send never finished: resources closed under it")
 	}
 	if !l.streamIDs(t)[101] {
