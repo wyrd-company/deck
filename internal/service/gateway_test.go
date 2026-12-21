@@ -110,7 +110,7 @@ func TestGatewayPublishesTouchedThreads(t *testing.T) {
 	ids := map[uint64]bool{}
 	for n, v := range votes {
 		vote := v.a.GetPollVote()
-		if vote == nil || vote.MessageId != 1006 || vote.Removed != (n == 1) || v.a.Bot != "a" || v.header["Deck-Kind"] != "poll_vote" || v.a.Author.Username != "person" {
+		if vote == nil || vote.MessageId != 1006 || vote.AnswerId != 1 || vote.Removed != (n == 1) || v.a.Bot != "a" || v.header["Deck-Kind"] != "poll_vote" || v.a.Author.Id != 7 || v.a.Author.Username != "person" {
 			t.Fatal("vote", v)
 		}
 		ids[v.a.Id] = true

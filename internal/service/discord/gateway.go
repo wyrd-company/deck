@@ -2,7 +2,6 @@ package discord
 
 import (
 	"context"
-	"encoding/json"
 	"log/slog"
 	"slices"
 	"sync"
@@ -96,8 +95,8 @@ func NewGateway(ctx context.Context, name string, client *Client, reg *registry.
 		bot.NewListenerFunc(g.onGuildsReady),
 		bot.NewListenerFunc(g.onMessage),
 		bot.NewListenerFunc(g.onComponent),
-		// DISGO-WORKAROUND(poll-votes): the raw listener carries poll votes disgo never decodes; see wyrd-company/deck#14 (upstream disgoorg/disgo#660).
-		bot.NewListenerFunc(g.onRaw),
+		bot.NewListenerFunc(func(e *events.GuildMessagePollVoteAdd) { g.vote(e.GenericGuildMessagePollVote, false) }),
+		bot.NewListenerFunc(func(e *events.GuildMessagePollVoteRemove) { g.vote(e.GenericGuildMessagePollVote, true) }),
 	)
 	reg.OnRegister(g.registered)
 	g.spawn(g.janitor)
@@ -460,42 +459,13 @@ func (g *Gateway) component(channel, message uint64, a *pb.Activity) {
 	g.publish(thread, a, false)
 }
 
-type rawVote struct {
-	UserID    snowflake.ID  `json:"user_id"`
-	ChannelID snowflake.ID  `json:"channel_id"`
-	MessageID snowflake.ID  `json:"message_id"`
-	GuildID   *snowflake.ID `json:"guild_id"`
-	AnswerID  int           `json:"answer_id"`
-}
-
-// DISGO-WORKAROUND(poll-votes): votes are read from raw gateway events because disgo never decodes them; see wyrd-company/deck#14 (upstream disgoorg/disgo#660).
-// onRaw reads poll votes from the raw gateway events: disgo v0.20.0 does not
-// decode MESSAGE_POLL_VOTE_ADD or _REMOVE (gateway.UnmarshalEventData has no
-// case for them), so its typed vote events never fire. The raw event is
-// dispatched in order with the session's other events.
-func (g *Gateway) onRaw(e *events.Raw) {
+func (g *Gateway) vote(v *events.GenericGuildMessagePollVote, removed bool) {
 	if !g.enter() {
 		return
 	}
 	defer g.calls.Done()
-	removed := false
-	switch e.EventType {
-	case gateway.EventTypeMessagePollVoteAdd:
-	case gateway.EventTypeMessagePollVoteRemove:
-		removed = true
-	default:
-		return
-	}
-	var v rawVote
-	if err := json.NewDecoder(e.Payload).Decode(&v); err != nil || v.GuildID == nil {
-		return
-	}
-	g.vote(v, removed)
-}
-
-func (g *Gateway) vote(v rawVote, removed bool) {
 	a := &pb.Activity{Id: VoteID(time.Now()), Time: timestamppb.Now(), Author: &pb.User{Id: uint64(v.UserID)}}
-	if member, ok := g.client.Bot.Caches.Member(*v.GuildID, v.UserID); ok {
+	if member, ok := g.client.Bot.Caches.Member(v.GuildID, v.UserID); ok {
 		a.Author.Username, a.Author.Bot = member.User.Username, member.User.Bot
 	}
 	a.Kind = &pb.Activity_PollVote{PollVote: &pb.PollVote{MessageId: uint64(v.MessageID), AnswerId: uint32(v.AnswerID), Removed: removed}}

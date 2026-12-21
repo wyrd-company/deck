@@ -246,16 +246,7 @@ proposed-design:
     waiting activity and registry writes, which recovery or the named risks
     cover.
   bots: >-
-    Each bot is a `bot.Client` from `disgo.New` with gateway intents guilds,
-    guild messages, message content and guild message polls, and caches for
-    guilds, channels, threads and members it sees. Its listeners handle guild
-    MESSAGE_CREATE, INTERACTION_CREATE for components, MESSAGE_POLL_VOTE_ADD
-    and MESSAGE_POLL_VOTE_REMOVE, READY and GUILD_CREATE, and ignore direct
-    messages. disgo v0.20.0 does not decode the two poll-vote events (its
-    gateway has no case for them), so the service enables disgo's raw gateway
-    events and reads votes from those, in order with the session's other
-    events. A bot's token lives only inside its client. The bot registry maps
-    bot names to clients and is the only path to Discord.
+    Each bot is a `bot.Client` from `disgo.New` with gateway intents guilds, guild messages, message content and guild message polls, and caches for guilds, channels, threads and members it sees. Its listeners handle guild MESSAGE_CREATE, INTERACTION_CREATE for components, MESSAGE_POLL_VOTE_ADD and MESSAGE_POLL_VOTE_REMOVE, READY and GUILD_CREATE, and ignore direct messages. The service subscribes to disgo's guild-specific poll vote events, which are dispatched in order with the session's other events. A bot's token lives only inside its client. The bot registry maps bot names to clients and is the only path to Discord.
   thread-registry: >-
     The bucket `nats.threads.bucket` has history 1 and no time-to-live, and
     holds two kinds of key. `threads.<thread snowflake>` is one entry per
