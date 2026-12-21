@@ -1,11 +1,3 @@
-//go:build !race
-
-// DISGO-WORKAROUND(gateway-close-race): excluded from -race builds for disgo's gateway Close data race; see wyrd-company/deck#15 (fixed upstream by disgoorg/disgo#559, unreleased).
-// The race detector reports a data race inside disgo v0.20.0 itself when a
-// gateway session closes (gateway/gateway.go:360 against :491-492), and these
-// tests open and close real sessions against a fake gateway. They run in
-// every ordinary `go test`, including task ci.
-
 package main
 
 import (
@@ -39,6 +31,24 @@ import (
 	"github.com/wyrd-company/deck/internal/transport"
 	"golang.org/x/crypto/ssh"
 )
+
+// NATS may still log from an asynchronous callback while the test reads stderr.
+type signalLogBuffer struct {
+	mu     sync.Mutex
+	buffer bytes.Buffer
+}
+
+func (b *signalLogBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buffer.Write(p)
+}
+
+func (b *signalLogBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buffer.String()
+}
 
 // Real CLI dispatch, Vault HTTP/KV and JWT NATS; only generated test material
 // is used. A subprocess contains native signals if signal handling regresses.
@@ -141,7 +151,8 @@ func TestServiceStartSignalHelper(t *testing.T) {
 	if err = os.WriteFile(path, []byte(cfg), 0600); err != nil {
 		t.Fatal(err)
 	}
-	var out, errs bytes.Buffer
+	var out bytes.Buffer
+	var errs signalLogBuffer
 	ctx := context.Background()
 	var writerDone chan error
 	if stage == "failure" {

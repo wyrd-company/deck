@@ -1,12 +1,3 @@
-//go:build !race
-
-// DISGO-WORKAROUND(gateway-close-race): excluded from -race builds for disgo's gateway Close data race; see wyrd-company/deck#15 (fixed upstream by disgoorg/disgo#559, unreleased).
-// The race detector reports a data race inside disgo v0.20.0 itself:
-// gateway.CloseWithCode reads heartbeatCancel (gateway/gateway.go:360)
-// without the lock heartbeat() would need when it writes it (:491-492), so
-// any test that opens and closes a real session fails under -race. These
-// tests run in every ordinary `go test`, including task ci.
-
 package service
 
 import (
