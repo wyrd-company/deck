@@ -4,12 +4,14 @@
 Checks:
 1. Reference and public definition copy freshness (fails on generator error,
    changed, missing, or obsolete generated files).
-2. Downloadable example validation against canonical JSON Schemas.
+2. Downloadable example validation against canonical JSON Schemas (every file
+   under docs/user/examples/ must be covered and valid).
 3. Front matter, reserved/unique slugs, and 1:1 docs.yml nav coverage.
 4. Heading hierarchy (no skipped heading levels) and relative/external link
-   hygiene across inline links, autolinks, reference definitions, and HTML
-   src/href attributes (resolving relative page links, heading fragments, and
-   downloads; forbidding links into design documents including full GitHub URLs).
+   hygiene parsed with a CommonMark parser (markdown-it-py), plus reference
+   definitions and HTML src/href attributes (resolving relative page links,
+   GitHub-compatible heading fragments preserving underscores, and downloads;
+   forbidding links into design documents including full GitHub URLs).
 5. Per-listed-asset used-asset rule: every entry in docs/user/docs.yml `assets`
    must exist under docs/user/ AND either be named by a product field or linked
    by exact page-relative path from an owning product page.
@@ -28,6 +30,7 @@ import tempfile
 import urllib.parse
 
 import jsonschema
+from markdown_it import MarkdownIt
 import yaml
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
@@ -52,20 +55,21 @@ RESERVED_SLUGS = {"index", "changelog"}
 
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
-MD_LINK_RE = re.compile(r'(!?)\[([^\]]*)\]\((?:<([^>\n]+)>|([^)\s]+))(?:\s+(?:"[^"]*"|\'[^\']*\'))?\)')
-AUTOLINK_RE = re.compile(r"<((?:https?|mailto|tel):[^>\s]+)>")
 REF_DEF_RE = re.compile(r'^\s{0,3}\[([^\]]+)\]:\s*(?:<([^>\n]+)>|([^\s]+))(?:\s+(?:"[^"]*"|\'[^\']*\'|\([^)]*\)))?\s*$')
 HTML_SRC_RE = re.compile(r"""\b(?:src|href)=["']([^"']+)["']""")
 
+MD_PARSER = MarkdownIt("commonmark")
+
 
 def github_slug(heading: str) -> str:
+    """Compute GitHub / github-slugger anchor ID (preserving underscores and hyphens)."""
     text = heading.strip()
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
-    text = text.replace("`", "").replace("*", "").replace("_", "")
+    text = text.replace("`", "").replace("*", "")
     text = text.lower()
     cleaned = []
     for ch in text:
-        if ch.isalnum() or ch in (" ", "-"):
+        if ch.isalnum() or ch in (" ", "-", "_"):
             cleaned.append(ch)
     return re.sub(r"\s+", "-", "".join(cleaned).strip())
 
@@ -127,30 +131,47 @@ def extract_headings(body: str) -> tuple[set[str], list[tuple[int, int, str]]]:
 
 
 def extract_links(body: str) -> list[tuple[int, bool, str]]:
-    """Return list of (lineno, is_image, raw_target) outside code fences and inline code.
+    """Return (lineno, is_image, raw_target) via CommonMark parsing plus raw ref defs and HTML attrs.
 
-    Covers inline links/images (including angle-bracketed destinations),
-    Markdown autolinks (`<https://...>`), reference-style link definitions
-    (`[label]: target`), and HTML `src`/`href` attributes.
+    Using markdown-it-py handles nested brackets in link text, linked images
+    (`[![alt](img)](url)`), autolinks (`<https://...>`), angle-bracketed URLs,
+    and all reference link variants without regex blind spots.
     """
     results: list[tuple[int, bool, str]] = []
+    seen: set[tuple[int, str]] = set()
+
+    def add(lineno: int, is_img: bool, target: str) -> None:
+        key = (lineno, target)
+        if key not in seen:
+            seen.add(key)
+            results.append((lineno, is_img, target))
+
+    def walk_tokens(tokens, inherited_line: int) -> None:
+        for tok in tokens:
+            lineno = (tok.map[0] + 1) if tok.map else inherited_line
+            if tok.type == "link_open":
+                href = tok.attrGet("href")
+                if isinstance(href, str) and href:
+                    add(lineno, False, href)
+            elif tok.type == "image":
+                src = tok.attrGet("src")
+                if isinstance(src, str) and src:
+                    add(lineno, True, src)
+            elif tok.type in ("html_block", "html_inline"):
+                for m in HTML_SRC_RE.finditer(tok.content or ""):
+                    add(lineno, False, m.group(1))
+            if tok.children:
+                walk_tokens(tok.children, lineno)
+
+    walk_tokens(MD_PARSER.parse(body), 1)
+
+    # Also validate unused reference definitions (`[label]: target`) outside code fences.
     for lineno, line in strip_fenced_code(body):
         m_ref = REF_DEF_RE.match(line)
         if m_ref:
             target = m_ref.group(2) or m_ref.group(3)
-            results.append((lineno, False, target))
-            continue
-        scrubbed = re.sub(r"`[^`]*`", "", line)
-        for m in MD_LINK_RE.finditer(scrubbed):
-            target = m.group(3) or m.group(4)
-            results.append((lineno, m.group(1) == "!", target))
-        # Strip matched inline links before scanning for standalone autolinks so
-        # `[x](<https://...>)` is not double-reported.
-        without_inline = MD_LINK_RE.sub("", scrubbed)
-        for m in AUTOLINK_RE.finditer(without_inline):
-            results.append((lineno, False, m.group(1)))
-        for m in HTML_SRC_RE.finditer(without_inline):
-            results.append((lineno, False, m.group(1)))
+            add(lineno, False, target)
+
     return results
 
 
@@ -246,7 +267,7 @@ def main() -> int:
     if not args.skip_generate:
         check_generated_freshness(args.binary.resolve() if args.binary else None, failures)
 
-    # 2. Validate docs.yml and examples
+    # 2. Validate docs.yml and EVERY downloadable example under docs/user/examples/
     docs_yml_path = USER_DOCS / "docs.yml"
     check("docs/user/docs.yml exists", docs_yml_path.exists())
     if not docs_yml_path.exists():
@@ -261,19 +282,43 @@ def main() -> int:
     listed_assets: list[str] = docs_cfg.get("assets", []) or []
     check("docs.yml assets list has unique entries", len(listed_assets) == len(set(listed_assets)))
 
-    example_checks = [
-        (SPECS / "configuration.client.schema.json", [USER_DOCS / "examples" / "client.yml"]),
-        (SPECS / "configuration.service.schema.json", [USER_DOCS / "examples" / "service.yml"]),
-        (SPECS / "events.activity.schema.json", sorted((USER_DOCS / "examples").glob("*.json"))),
-    ]
-    for schema_path, files in example_checks:
-        schema = json.loads(schema_path.read_text(encoding="utf-8"))
-        validator = jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker())
-        check(f"{schema_path.name} has downloadable examples", len(files) > 0)
-        for ex in files:
-            data = json.loads(ex.read_text(encoding="utf-8")) if ex.suffix == ".json" else yaml.safe_load(ex.read_text(encoding="utf-8"))
-            errs = [f"{'/'.join(map(str, e.absolute_path))}: {e.message}" for e in validator.iter_errors(data)]
-            check(f"example {ex.relative_to(USER_DOCS)} validates", not errs, "; ".join(errs))
+    validators = {
+        "client": jsonschema.Draft202012Validator(
+            json.loads((SPECS / "configuration.client.schema.json").read_text(encoding="utf-8")),
+            format_checker=jsonschema.FormatChecker(),
+        ),
+        "service": jsonschema.Draft202012Validator(
+            json.loads((SPECS / "configuration.service.schema.json").read_text(encoding="utf-8")),
+            format_checker=jsonschema.FormatChecker(),
+        ),
+        "activity": jsonschema.Draft202012Validator(
+            json.loads((SPECS / "events.activity.schema.json").read_text(encoding="utf-8")),
+            format_checker=jsonschema.FormatChecker(),
+        ),
+    }
+    examples_dir = USER_DOCS / "examples"
+    all_examples = sorted(p for p in examples_dir.rglob("*") if p.is_file()) if examples_dir.exists() else []
+    validated_counts = {"client": 0, "service": 0, "activity": 0}
+    for ex in all_examples:
+        rel_ex = ex.relative_to(USER_DOCS).as_posix()
+        name = ex.name
+        if name.endswith((".yml", ".yaml")) and name.startswith("client"):
+            kind = "client"
+            data = yaml.safe_load(ex.read_text(encoding="utf-8"))
+        elif name.endswith((".yml", ".yaml")) and name.startswith("service"):
+            kind = "service"
+            data = yaml.safe_load(ex.read_text(encoding="utf-8"))
+        elif name.endswith(".json"):
+            kind = "activity"
+            data = json.loads(ex.read_text(encoding="utf-8"))
+        else:
+            check(f"example {rel_ex} has a validating schema", False, f"uncovered example file under docs/user/examples/: {rel_ex}")
+            continue
+        validated_counts[kind] += 1
+        errs = [f"{'/'.join(map(str, e.absolute_path))}: {e.message}" for e in validators[kind].iter_errors(data)]
+        check(f"example {rel_ex} validates", not errs, "; ".join(errs))
+    for kind, count in validated_counts.items():
+        check(f"{kind} schema has downloadable examples", count > 0)
 
     # 3. Pages, front matter, slugs, headings, and nav coverage
     pages: dict[pathlib.Path, tuple[dict, str, set[str]]] = {}

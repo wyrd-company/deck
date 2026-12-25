@@ -2,10 +2,10 @@
 """Generate published reference pages and public definition copies under docs/user/.
 
 Sources of truth:
-- CLI flags, defaults, limits, error categories, management command dispatch,
-  and live --help output from cmd/deck and internal/cli
-- docs/specifications/configuration.client.schema.json
-- docs/specifications/configuration.service.schema.json
+- CLI flags, defaults, limits, management command dispatch, and live --help
+  output from cmd/deck and internal/cli
+- docs/specifications/configuration.client.schema.json (cross-checked against internal/config/load.go)
+- docs/specifications/configuration.service.schema.json (cross-checked against internal/config/load.go)
 - docs/specifications/events.activity.schema.json
 - docs/specifications/grpc-api/deck/v1/deck.proto
 """
@@ -51,8 +51,8 @@ CLI_OPTION_PROSE: dict[str, tuple[str | None, str, str, str]] = {
     "mention-role": ("`ROLE`", "Yes", "None", "Mention a Discord role by configured alias or snowflake."),
     "embed": ("`PATH`", "Yes", "None", "Path (or `-` for stdin) to a JSON file containing one Discord embed object or an array of embed objects (up to 10, or 9 with a persona)."),
     "components": ("`PATH`", "No", "None", "Path (or `-` for stdin) to a JSON file containing an array of Discord top-level component objects."),
-    "poll": ("`QUESTION`", "No", "None", "Poll question (up to 300 characters). Requires 1 to 10 `--answer` flags."),
-    "answer": ("`TEXT`", "Yes", "None", "Poll answer choice (up to 55 characters each, 1 to 10 values). Requires `--poll`."),
+    "poll": ("`QUESTION`", "No", "None", "Poll question (up to 300 characters). Requires {poll_answers_min} to {poll_answers_max} `--answer` flags."),
+    "answer": ("`TEXT`", "Yes", "None", "Poll answer choice (up to 55 characters each, {poll_answers_min} to {poll_answers_max} values). Requires `--poll`."),
     "poll-duration": ("`DURATION`", "No", "`{poll_duration_default_hours}h`", "Positive Go duration rounded up to whole hours, up to `{poll_duration_max_hours}h`. Requires `--poll`."),
     "poll-multiselect": (None, "No", "`false`", "Allow respondents to pick multiple poll answers. Requires `--poll`."),
     "file": ("`PATH`", "Yes", "None", "Attach a file (or `-` for stdin, named `stdin`) to the message (up to 10 files; total encoded request at most {max_request_mib} MiB)."),
@@ -200,8 +200,9 @@ def md_escape(text: str) -> str:
     cleaned = text.replace("\n", " ").strip()
 
     def wrap_urls(segment: str) -> str:
+        # Match bare URLs including angle-bracket placeholders that may contain spaces, e.g. `<server id>`.
         segment = re.sub(
-            r"(?<!`)\b((?:https?|unix)://[^\s,;)`]+(?:<[^>]+>[^\s,;)`]*)*)",
+            r"(?<!`)\b((?:https?|unix)://(?:<[^>]+>|[^\s,;)`])+)",
             lambda m: f"`{m.group(1).rstrip('.')}`" + ("." if m.group(1).endswith(".") else ""),
             segment,
         )
@@ -213,6 +214,49 @@ def md_escape(text: str) -> str:
         parts[idx] = wrap_urls(parts[idx])
     cleaned = "`".join(parts)
     return cleaned.replace("|", "\\|")
+
+
+def strip_go_comments(src: str) -> str:
+    """Remove Go line and block comments while preserving string literals."""
+    out: list[str] = []
+    i = 0
+    n = len(src)
+    while i < n:
+        ch = src[i]
+        if ch == '"':
+            out.append(ch)
+            i += 1
+            while i < n:
+                out.append(src[i])
+                if src[i] == "\\" and i + 1 < n:
+                    i += 1
+                    out.append(src[i])
+                elif src[i] == '"':
+                    i += 1
+                    break
+                i += 1
+        elif ch == "`":
+            out.append(ch)
+            i += 1
+            while i < n:
+                out.append(src[i])
+                if src[i] == "`":
+                    i += 1
+                    break
+                i += 1
+        elif ch == "/" and i + 1 < n and src[i + 1] == "/":
+            i += 2
+            while i < n and src[i] != "\n":
+                i += 1
+        elif ch == "/" and i + 1 < n and src[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (src[i] == "*" and src[i + 1] == "/"):
+                i += 1
+            i += 2
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
 
 
 def run_deck(binary: pathlib.Path, args: list[str]) -> str:
@@ -241,8 +285,9 @@ def parse_cli_source_constants() -> dict[str, int]:
     content_src = (REPO / "internal" / "cli" / "content.go").read_text(encoding="utf-8")
     m_poll_def = re.search(r'f\.duration\("poll-duration",\s*(\d+)\*time\.Hour\)', content_src)
     m_poll_max = re.search(r"hours\s*>\s*(\d+)", content_src)
-    if not m_poll_def or not m_poll_max:
-        raise RuntimeError("could not parse poll-duration default/max in internal/cli/content.go")
+    m_poll_ans = re.search(r"len\(answers\)\s*<\s*(\d+)\s*\|\|\s*len\(answers\)\s*>\s*(\d+)", content_src)
+    if not m_poll_def or not m_poll_max or not m_poll_ans:
+        raise RuntimeError("could not parse poll limits in internal/cli/content.go")
 
     send_src = (REPO / "internal" / "cli" / "send_request.go").read_text(encoding="utf-8")
     m_max_size = re.search(r"maxSendRequestSize\s*=\s*(\d+)\s*<<\s*20", send_src)
@@ -261,6 +306,8 @@ def parse_cli_source_constants() -> dict[str, int]:
         "history_limit_max": int(m_hist.group(2)),
         "poll_duration_default_hours": int(m_poll_def.group(1)),
         "poll_duration_max_hours": int(m_poll_max.group(1)),
+        "poll_answers_min": int(m_poll_ans.group(1)),
+        "poll_answers_max": int(m_poll_ans.group(2)),
         "max_request_mib": int(m_max_size.group(1)),
         "health_timeout_sec": int(m_health.group(1)),
     }
@@ -269,7 +316,8 @@ def parse_cli_source_constants() -> dict[str, int]:
 def discover_management_commands(top_help: str) -> set[str]:
     found: set[str] = set()
 
-    # 1. Discover config/service subcommands from non-test Go sources under cmd/deck/.
+    # 1. Discover config/service subcommands from non-test Go sources under cmd/deck/
+    #    after stripping comments so commented code cannot match.
     cmd_dir = REPO / "cmd" / "deck"
     pair_re = re.compile(
         r'(?:options\.)?(?:words|args)\[0\]\s*[!=]=\s*"(config|service)"\s*(?:\|\||&&)\s*'
@@ -278,15 +326,29 @@ def discover_management_commands(top_help: str) -> set[str]:
     shared_validate_re = re.compile(
         r'words\[1\]\s*!=\s*"([a-z0-9-]+)"\s*\|\|\s*\(words\[0\]\s*!=\s*"config"\s*&&\s*words\[0\]\s*!=\s*"service"\)'
     )
+    group_guard_re = re.compile(r'(?:options\.)?(?:words|args)\[0\]\s*[!=]=\s*"(config|service)"')
+    switch_sub_re = re.compile(r"switch\s+(?:options\.)?(?:words|args)\[1\]\s*\{(.*?)\}", re.S)
+    case_re = re.compile(r'case\s+([^:]+):')
+
     for go_file in sorted(cmd_dir.glob("*.go")):
         if go_file.name.endswith("_test.go"):
             continue
-        src = go_file.read_text(encoding="utf-8")
+        src = strip_go_comments(go_file.read_text(encoding="utf-8"))
         for group, subcmd in pair_re.findall(src):
             found.add(f"{group} {subcmd}")
         for subcmd in shared_validate_re.findall(src):
             found.add(f"config {subcmd}")
             found.add(f"service {subcmd}")
+        # Also catch `switch words[1] { case "reload": ... }` inside a config/service handler.
+        for m_sw in switch_sub_re.finditer(src):
+            preceding = src[max(0, m_sw.start() - 300) : m_sw.start()]
+            groups = group_guard_re.findall(preceding)
+            if not groups:
+                continue
+            target_group = groups[-1]
+            for case_expr in case_re.findall(m_sw.group(1)):
+                for subcmd in re.findall(r'"([a-z0-9-]+)"', case_expr):
+                    found.add(f"{target_group} {subcmd}")
 
     # 2. Also discover any config/service subcommands listed in `deck --help`.
     for group in ("config", "service"):
@@ -317,7 +379,6 @@ def parse_cli_flags_go(top_help: str) -> tuple[list[str], dict[str, list[str]], 
         raise RuntimeError("could not parse `var bools` in internal/cli/flags.go")
     bools = set(re.findall(r'"([^"]+)"\s*:\s*true', m_bools.group(1)))
 
-    # Drift guard 1: every flag in flags.go must be documented in CLI_OPTION_PROSE.
     all_flags = set(common)
     for flag_list in options.values():
         all_flags.update(flag_list)
@@ -328,7 +389,6 @@ def parse_cli_flags_go(top_help: str) -> tuple[list[str], dict[str, list[str]], 
     if extra:
         raise RuntimeError(f"stale CLI flags in generate-user-docs.py not in internal/cli/flags.go: {', '.join(extra)}")
 
-    # Drift guard 2: option kind (boolean Flag vs value-taking) must match `var bools`.
     for opt in sorted(all_flags):
         placeholder = CLI_OPTION_PROSE[opt][0]
         is_bool = opt in bools
@@ -337,7 +397,6 @@ def parse_cli_flags_go(top_help: str) -> tuple[list[str], dict[str, list[str]], 
         if not is_bool and placeholder is None:
             raise RuntimeError(f"CLI flag --{opt} takes a value in flags.go but has no value placeholder in generate-user-docs.py")
 
-    # Drift guard 3: every session command in flags.go must be in SESSION_COMMANDS.
     documented_cmds = {c["name"] for c in SESSION_COMMANDS}
     actual_cmds = set(options.keys())
     if documented_cmds != actual_cmds:
@@ -345,7 +404,6 @@ def parse_cli_flags_go(top_help: str) -> tuple[list[str], dict[str, list[str]], 
             f"CLI commands mismatch: documented={sorted(documented_cmds)} actual={sorted(actual_cmds)}"
         )
 
-    # Drift guard 4: every management command in cmd/deck/*.go or --help must be in MANAGEMENT_COMMANDS.
     discovered_mgmt = discover_management_commands(top_help)
     documented_mgmt = {c["name"] for c in MANAGEMENT_COMMANDS}
     if discovered_mgmt != documented_mgmt:
@@ -485,9 +543,9 @@ def generate_command_line_md(binary: pathlib.Path) -> str:
         "| `1` | `failed` | Authentication failure, host-key mismatch, local store error, unhealthy service, or gRPC `INTERNAL` / `UNAUTHENTICATED` / `UNKNOWN`. |",
         f"| `2` | `invalid` | Usage error, invalid configuration, invalid event payload, invalid UTF-8 or size over {constants['max_request_mib']} MiB, or gRPC `INVALID_ARGUMENT`. |",
         "| `3` | `refused` | Target excluded by local `channels.allow`/`channels.deny`, gRPC `PERMISSION_DENIED` / `NOT_FOUND` / `FAILED_PRECONDITION`, or `listen` with no touched thread. |",
-        "| `4` | `unavailable` | Service, OpenBao/Vault, or `/healthz` unreachable; gRPC `UNAVAILABLE` / `RESOURCE_EXHAUSTED` / `DEADLINE_EXCEEDED`; or a send with `outcome unknown`. |",
+        "| `4` | `unavailable` | Service, OpenBao/Vault, or `/healthz` unreachable; gRPC `UNAVAILABLE` / `RESOURCE_EXHAUSTED` / `DEADLINE_EXCEEDED`; or a send with `outcome unknown` (including interrupting an in-flight `post` or `reply` RPC). |",
         "| `5` | `timeout` | `deck listen --timeout` expired without unread activity. |",
-        "| `130` | `interrupted` | Interrupted by signal (`SIGINT` / `SIGTERM`) or gRPC `CANCELED`. |",
+        "| `130` | `interrupted` | Interrupted by signal (`SIGINT` / `SIGTERM`) or gRPC `CANCELED` (except an in-flight `post` or `reply` send, which exits `4` with `outcome unknown`). |",
         "",
     ])
     return "\n".join(lines)
@@ -569,7 +627,6 @@ def schema_constraints(root: dict, node: dict) -> str:
     resolved = resolve_ref(root, node)
     parts = _scalar_constraints(resolved)
 
-    # Array item constraints (for arrays of primitives / $ref scalars).
     if resolved.get("type") == "array" and isinstance(resolved.get("items"), dict):
         item_resolved = resolve_ref(root, resolved["items"])
         if item_resolved.get("type") != "object":
@@ -577,7 +634,6 @@ def schema_constraints(root: dict, node: dict) -> str:
             for p in item_parts:
                 parts.append(f"item {p}")
 
-    # Map key constraints (`propertyNames`) and map value constraints (`additionalProperties`).
     if isinstance(resolved.get("propertyNames"), dict):
         pn_node = resolved["propertyNames"]
         pn_resolved = resolve_ref(root, pn_node)
@@ -598,7 +654,6 @@ def schema_constraints(root: dict, node: dict) -> str:
             for p in val_parts:
                 parts.append(f"value {p}")
 
-    # Union (`oneOf`) branch constraints (for example `keys[].grants[].channels`).
     if isinstance(resolved.get("oneOf"), list):
         branch_summaries: list[str] = []
         for branch in resolved["oneOf"]:
@@ -611,12 +666,25 @@ def schema_constraints(root: dict, node: dict) -> str:
     return "; ".join(parts) if parts else "—"
 
 
+def format_schema_default(prop_node: dict, prop_resolved: dict) -> str:
+    if "default" in prop_node:
+        val = prop_node["default"]
+    elif "default" in prop_resolved:
+        val = prop_resolved["default"]
+    else:
+        return "—"
+    if isinstance(val, bool):
+        return f"`{'true' if val else 'false'}`"
+    if isinstance(val, str):
+        return f"`{val}`"
+    return f"`{json.dumps(val)}`"
+
+
 def walk_schema_fields(
     root: dict,
     node: dict,
     prefix: str,
     required_set: set[str],
-    defaults: dict[str, str],
     rows: list[tuple[str, str, str, str, str, str]],
 ) -> None:
     resolved = resolve_ref(root, node)
@@ -627,7 +695,7 @@ def walk_schema_fields(
         prop_resolved = resolve_ref(root, prop_node)
         is_req = "Yes" if prop_name in req else "No"
         type_str = schema_type_summary(root, prop_node)
-        default_str = defaults.get(path, "—")
+        default_str = format_schema_default(prop_node, prop_resolved)
         constraints = schema_constraints(root, prop_node)
         desc = prop_node.get("description") or prop_resolved.get("description")
         if not desc and prop_resolved.get("type") == "array" and isinstance(prop_resolved.get("items"), dict):
@@ -637,59 +705,135 @@ def walk_schema_fields(
         rows.append((f"`{path}`", type_str, is_req, default_str, constraints, md_escape(desc)))
 
         if prop_resolved.get("type") == "object" and "properties" in prop_resolved:
-            walk_schema_fields(root, prop_resolved, path, set(prop_resolved.get("required", [])), defaults, rows)
+            walk_schema_fields(root, prop_resolved, path, set(prop_resolved.get("required", [])), rows)
         elif prop_resolved.get("type") == "object" and isinstance(prop_resolved.get("additionalProperties"), dict):
             ap = resolve_ref(root, prop_resolved["additionalProperties"])
             if ap.get("type") == "object" and "properties" in ap:
-                walk_schema_fields(root, ap, f"{path}.<name>", set(ap.get("required", [])), defaults, rows)
+                walk_schema_fields(root, ap, f"{path}.<name>", set(ap.get("required", [])), rows)
         elif prop_resolved.get("type") == "array" and isinstance(prop_resolved.get("items"), dict):
             item_node = prop_resolved["items"]
-            # Descend into inline array-item objects (do not duplicate named $defs objects that have their own section unless config).
             item_resolved = resolve_ref(root, item_node)
             if item_resolved.get("type") == "object" and "properties" in item_resolved and "$ref" not in item_node:
-                walk_schema_fields(root, item_resolved, f"{path}[]", set(item_resolved.get("required", [])), defaults, rows)
+                walk_schema_fields(root, item_resolved, f"{path}[]", set(item_resolved.get("required", [])), rows)
+
+
+def _go_duration(num: str, unit: str) -> str:
+    suffix = {"Second": "s", "Minute": "m", "Hour": "h"}[unit]
+    return f"{num}{suffix}"
+
+
+def _schema_default(schema: dict, dotted_path: str):
+    node = schema
+    for part in dotted_path.split("."):
+        resolved = resolve_ref(schema, node)
+        props = resolved.get("properties", {})
+        if part not in props:
+            raise RuntimeError(f"schema missing property {dotted_path}")
+        node = props[part]
+    resolved = resolve_ref(schema, node)
+    if "default" in node:
+        return node["default"]
+    if "default" in resolved:
+        return resolved["default"]
+    raise RuntimeError(f"schema property {dotted_path} has no `default` keyword")
+
+
+def verify_config_defaults_against_loader(client_schema: dict, service_schema: dict) -> None:
+    """Cross-check every static default declared in the schemas against internal/config/load.go."""
+    src = strip_go_comments((REPO / "internal" / "config" / "load.go").read_text(encoding="utf-8"))
+
+    def must(pattern: str, label: str, text: str = src) -> re.Match[str]:
+        m = re.search(pattern, text)
+        if not m:
+            raise RuntimeError(f"could not parse {label} default in internal/config/load.go")
+        return m
+
+    m_client_fn = must(r"func ParseClient\b.*?^}", "ParseClient", src) if False else None
+    m_client = re.search(r"func ParseClient\b(.*?)\nfunc ParseService\b", src, re.S)
+    m_service = re.search(r"func ParseService\b(.*?)\nfunc vaultDefaults\b", src, re.S)
+    m_vault = re.search(r"func vaultDefaults\b(.*?)\nfunc defaultAuth\b", src, re.S)
+    m_auth = re.search(r"func defaultAuth\b(.*?)\n\n", src, re.S)
+    if not (m_client and m_service and m_vault and m_auth):
+        raise RuntimeError("could not locate ParseClient/ParseService/vaultDefaults/defaultAuth in internal/config/load.go")
+
+    client_body, service_body, vault_body, auth_body = (
+        m_client.group(1),
+        m_service.group(1),
+        m_vault.group(1),
+        m_auth.group(1),
+    )
+
+    vt = must(r"Timeout:\s*(\d+)\s*\*\s*time\.(Second|Minute|Hour)", "vault.timeout", vault_body)
+    v_timeout = _go_duration(vt.group(1), vt.group(2))
+    v_kvmount = must(r'KVMount:\s*"([^"]+)"', "vault.kv_mount", vault_body).group(1)
+    approle_mount = must(r'Mount\s*=\s*"([^"]+)"', "vault.auth.approle.mount", auth_body).group(1)
+
+    c_st = must(r"ServiceEndpoint\{Timeout:\s*(\d+)\s*\*\s*time\.(Second|Minute|Hour)\}", "service.timeout", client_body)
+    c_km = must(r'TransitKey\{Mount:\s*"([^"]+)"\}', "key.mount", client_body)
+
+    client_loader_defaults = {
+        "service.timeout": _go_duration(c_st.group(1), c_st.group(2)),
+        "vault.timeout": v_timeout,
+        "vault.auth.approle.mount": approle_mount,
+        "key.mount": c_km.group(1),
+    }
+
+    s_ssh = must(r'Listen\{SSH:\s*"([^"]+)"', "listen.ssh", service_body).group(1)
+    s_health = must(r'Health:\s*"([^"]+)"\}', "listen.health", service_body).group(1)
+    s_nats_name = must(r'NATS\{Name:\s*"([^"]+)"', "nats.name", service_body).group(1)
+    s_nats_to = must(r'Timeout:\s*(\d+)\s*\*\s*time\.(Second|Minute|Hour)', "nats.timeout", service_body)
+    s_nats_pref = must(r'SubjectPrefix:\s*"([^"]+)"', "nats.subject_prefix", service_body).group(1)
+    s_stream_name = must(r'Stream\{Name:\s*"([^"]+)"', "nats.stream.name", service_body).group(1)
+    s_stream_age = must(r"MaxAge:\s*(\d+)\s*\*\s*time\.(Second|Minute|Hour)", "nats.stream.max_age", service_body)
+    s_stream_dup = must(r"DuplicateWindow:\s*(\d+)\s*\*\s*time\.(Second|Minute|Hour)", "nats.stream.duplicate_window", service_body)
+    s_stream_rep = int(must(r"Stream\{.*?Replicas:\s*(\d+)", "nats.stream.replicas", service_body).group(1))
+    s_stream_mgr = must(r"Stream\{.*?Manage:\s*(true|false)", "nats.stream.manage", service_body).group(1) == "true"
+    s_thr_bucket = must(r'Threads\{Bucket:\s*"([^"]+)"', "nats.threads.bucket", service_body).group(1)
+    s_thr_rep = int(must(r"Threads\{.*?Replicas:\s*(\d+)", "nats.threads.replicas", service_body).group(1))
+    s_thr_mgr = must(r"Threads\{.*?Manage:\s*(true|false)", "nats.threads.manage", service_body).group(1) == "true"
+
+    service_loader_defaults = {
+        "listen.ssh": s_ssh,
+        "listen.health": s_health,
+        "vault.kv_mount": v_kvmount,
+        "vault.timeout": v_timeout,
+        "vault.auth.approle.mount": approle_mount,
+        "nats.name": s_nats_name,
+        "nats.timeout": _go_duration(s_nats_to.group(1), s_nats_to.group(2)),
+        "nats.subject_prefix": s_nats_pref,
+        "nats.stream.name": s_stream_name,
+        "nats.stream.max_age": _go_duration(s_stream_age.group(1), s_stream_age.group(2)),
+        "nats.stream.duplicate_window": _go_duration(s_stream_dup.group(1), s_stream_dup.group(2)),
+        "nats.stream.replicas": s_stream_rep,
+        "nats.stream.manage": s_stream_mgr,
+        "nats.threads.bucket": s_thr_bucket,
+        "nats.threads.replicas": s_thr_rep,
+        "nats.threads.manage": s_thr_mgr,
+    }
+
+    mismatches: list[str] = []
+    for path, loader_val in client_loader_defaults.items():
+        schema_val = _schema_default(client_schema, path)
+        if schema_val != loader_val:
+            mismatches.append(f"client {path}: schema default={schema_val!r} != load.go={loader_val!r}")
+    for path, loader_val in service_loader_defaults.items():
+        schema_val = _schema_default(service_schema, path)
+        if schema_val != loader_val:
+            mismatches.append(f"service {path}: schema default={schema_val!r} != load.go={loader_val!r}")
+    if mismatches:
+        raise RuntimeError("configuration defaults mismatch between schema and internal/config/load.go: " + "; ".join(mismatches))
 
 
 def generate_configuration_reference_md() -> str:
     client_schema = json.loads((SPECS / "configuration.client.schema.json").read_text(encoding="utf-8"))
     service_schema = json.loads((SPECS / "configuration.service.schema.json").read_text(encoding="utf-8"))
-
-    client_defaults = {
-        "service.timeout": "`15s`",
-        "vault.timeout": "`10s`",
-        "vault.auth.approle.mount": "`approle`",
-        "key.mount": "`transit`",
-        "session.variables": "`[]` (none)",
-        "store.path": "`deck.db` beside the config file",
-    }
-    service_defaults = {
-        "listen.ssh": "`:2222`",
-        "listen.health": "`:8080`",
-        "vault.kv_mount": "`secret`",
-        "vault.timeout": "`10s`",
-        "vault.auth.approle.mount": "`approle`",
-        "host_key.mount": "`vault.kv_mount`",
-        "nats.name": "`deck`",
-        "nats.creds.mount": "`vault.kv_mount`",
-        "nats.timeout": "`10s`",
-        "nats.subject_prefix": "`deck`",
-        "nats.stream.name": "`DECK`",
-        "nats.stream.max_age": "`168h`",
-        "nats.stream.duplicate_window": "`2m`",
-        "nats.stream.replicas": "`1`",
-        "nats.stream.manage": "`true`",
-        "nats.threads.bucket": "`deck-threads`",
-        "nats.threads.max_age": "Unset (entries stay)",
-        "nats.threads.replicas": "`1`",
-        "nats.threads.manage": "`true`",
-        "bots[].token.mount": "`vault.kv_mount`",
-    }
+    verify_config_defaults_against_loader(client_schema, service_schema)
 
     client_rows: list[tuple[str, str, str, str, str, str]] = []
-    walk_schema_fields(client_schema, client_schema, "", set(client_schema.get("required", [])), client_defaults, client_rows)
+    walk_schema_fields(client_schema, client_schema, "", set(client_schema.get("required", [])), client_rows)
 
     service_rows: list[tuple[str, str, str, str, str, str]] = []
-    walk_schema_fields(service_schema, service_schema, "", set(service_schema.get("required", [])), service_defaults, service_rows)
+    walk_schema_fields(service_schema, service_schema, "", set(service_schema.get("required", [])), service_rows)
 
     lines = [
         "---",
@@ -717,7 +861,7 @@ def generate_configuration_reference_md() -> str:
         "| CLI `--config PATH` | Yes (highest precedence for file path) | Selects the YAML configuration file explicitly. |",
         "| Default client file | Yes | `.config/deck/config.yml` under the home recorded in the OS user database (`/etc/passwd` on Linux; directory service on macOS). Fails naming the UID when no entry exists. |",
         "| Default service file | Yes | `/etc/deck/config.yml`. |",
-        "| Environment variables | Only `session.variables` | `deck` reads **no** `DECK_*`, `VAULT_*`, `BAO_*`, HTTP proxy, `HOME`, `USER`, or `XDG_CONFIG_HOME` variables. Only the variable names explicitly listed in `session.variables` are read for session identity. |",
+        "| Environment variables | Only `session.variables` | `deck` reads **no** `DECK_*`, `VAULT_*`, `BAO_*`, `HOME`, `USER`, or `XDG_CONFIG_HOME` variables, and disables HTTP proxy variables on its OpenBao/Vault and Discord REST HTTP clients (note: the service's Discord gateway WebSocket currently uses disgo's default dialer, which honors `HTTPS_PROXY`/`HTTP_PROXY`). Only variable names explicitly listed in `session.variables` are read for session identity. |",
         "| Per-command CLI overrides | Narrow set only | `--session NAME=VALUE` overrides `session.variables`; `--persona`/`--no-persona` overrides `default_persona`; positional `CHANNEL` on `deck post` overrides `channels.default`. No other configuration fields have CLI flags. |",
         "| Project-local config / admin policy | No | Not supported; configuration lives only in the selected YAML file. |",
         "",
@@ -850,7 +994,7 @@ def generate_activity_events_md() -> str:
             lines.extend([def_node["description"], ""])
         if def_node.get("type") == "object" and "properties" in def_node:
             def_rows: list[tuple[str, str, str, str, str, str]] = []
-            walk_schema_fields(schema, def_node, "", set(def_node.get("required", [])), {}, def_rows)
+            walk_schema_fields(schema, def_node, "", set(def_node.get("required", [])), def_rows)
             lines.extend([
                 "| Field | Type | Required | Constraints | Description |",
                 "| --- | --- | --- | --- | --- |",
@@ -1103,7 +1247,7 @@ def generate_grpc_api_md() -> str:
         "| `NOT_FOUND` | `reply_to_message_id` does not exist in the target thread (Discord code `10008`). |",
         "| `FAILED_PRECONDITION` | Unsupported channel type, locked thread, or bot lacks a required Discord permission (Discord code `50013`). |",
         "| `RESOURCE_EXHAUSTED` | Discord rate limit would hold the call past its deadline. |",
-        "| `UNAVAILABLE` | Bot gateway, Discord REST API, or NATS unreachable, or forum post outcome unknown after lost response. |",
+        "| `UNAVAILABLE` | Discord REST API unreachable or returning 5xx, NATS/registry unreachable, activity index unavailable or replaying (`activity index unavailable; retry shortly`), service stopping (`service stopping`), or forum post outcome unknown after a lost response. |",
         "| `UNAUTHENTICATED` | Call missing an authenticated client key identity. |",
         "| `INTERNAL` | Unexpected service error (no upstream tokens or bodies included). |",
         "",
@@ -1177,7 +1321,6 @@ def generate_all(output_dir: pathlib.Path, binary_path: pathlib.Path | None = No
     with tempfile.TemporaryDirectory(prefix="deck-docs-gen-") as tmp:
         binary = binary_path if binary_path is not None else build_deck_binary(pathlib.Path(tmp))
 
-        # 1. Public definition copies under definitions/
         for src_rel, dst_rel in DEFINITION_COPIES:
             src = SPECS / src_rel
             dst = output_dir / dst_rel
@@ -1185,7 +1328,6 @@ def generate_all(output_dir: pathlib.Path, binary_path: pathlib.Path | None = No
             shutil.copyfile(src, dst)
             generated_relpaths.append(dst_rel)
 
-        # 2. Generated reference pages
         pages = {
             "command-line.md": generate_command_line_md(binary),
             "configuration-reference.md": generate_configuration_reference_md(),

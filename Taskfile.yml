@@ -170,11 +170,11 @@ tasks:
   docs:user:check:
     desc: Check published user documentation freshness, links, examples and listed assets
     cmds:
-      - uv run --quiet --no-project --with pyyaml==6.0.3 --with jsonschema==4.26.0 python3 -I scripts/check-user-docs.py
+      - uv run --quiet --no-project --with pyyaml==6.0.3 --with jsonschema==4.26.0 --with markdown-it-py==3.0.0 python3 -I scripts/check-user-docs.py
   docs:guards:check:
     desc: Prove user documentation drift, link and asset-use guards with disposable mutations
     cmds:
-      - uv run --quiet --no-project --with pyyaml==6.0.3 --with jsonschema==4.26.0 python3 -I scripts/prove-user-docs-guards.py
+      - uv run --quiet --no-project --with pyyaml==6.0.3 --with jsonschema==4.26.0 --with markdown-it-py==3.0.0 python3 -I scripts/prove-user-docs-guards.py
   docs:validate:
     desc: Validate wyrd.foo publishing metadata and pages without publishing
     vars:

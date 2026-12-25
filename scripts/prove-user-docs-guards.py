@@ -38,6 +38,8 @@ def clone_check_tree(dest: pathlib.Path) -> None:
     (dest / "internal" / "cli").mkdir(parents=True, exist_ok=True)
     for name in ("flags.go", "read.go", "commands.go", "content.go", "send_request.go"):
         shutil.copyfile(REPO / "internal" / "cli" / name, dest / "internal" / "cli" / name)
+    (dest / "internal" / "config").mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(REPO / "internal" / "config" / "load.go", dest / "internal" / "config" / "load.go")
 
 
 def run_check(tree: pathlib.Path, binary: pathlib.Path) -> subprocess.CompletedProcess[str]:
@@ -77,7 +79,37 @@ def main() -> int:
             data["properties"]["service"]["properties"]["timeout"]["description"] = "Mutated description."
             p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
-        assert_case("schema drift without regenerating fails", mutate_schema, True, "differs from fresh generation")
+        assert_case(
+            "schema drift without regenerating fails configuration-reference.md",
+            mutate_schema,
+            True,
+            "FAIL generated file configuration-reference.md is up to date",
+        )
+
+        def mutate_schema_default(tree: pathlib.Path) -> None:
+            p = tree / "docs" / "specifications" / "configuration.service.schema.json"
+            data = json.loads(p.read_text(encoding="utf-8"))
+            data["properties"]["nats"]["properties"]["stream"]["properties"]["duplicate_window"]["default"] = "5m"
+            p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        assert_case(
+            "schema default drift fails loader cross-check",
+            mutate_schema_default,
+            True,
+            "configuration defaults mismatch between schema and internal/config/load.go",
+        )
+
+        def mutate_loader_default(tree: pathlib.Path) -> None:
+            p = tree / "internal" / "config" / "load.go"
+            text = p.read_text(encoding="utf-8").replace("DuplicateWindow: 2 * time.Minute", "DuplicateWindow: 5 * time.Minute")
+            p.write_text(text, encoding="utf-8")
+
+        assert_case(
+            "load.go default drift fails loader cross-check",
+            mutate_loader_default,
+            True,
+            "configuration defaults mismatch between schema and internal/config/load.go",
+        )
 
         def mutate_proto(tree: pathlib.Path) -> None:
             p = tree / "docs" / "specifications" / "grpc-api" / "deck" / "v1" / "deck.proto"
@@ -88,7 +120,12 @@ def main() -> int:
             )
             p.write_text(text, encoding="utf-8")
 
-        assert_case("proto map field drift without regenerating fails", mutate_proto, True, "differs from fresh generation")
+        assert_case(
+            "proto map field drift without regenerating fails grpc-api.md",
+            mutate_proto,
+            True,
+            "FAIL generated file grpc-api.md is up to date",
+        )
 
         def mutate_proto_unknown(tree: pathlib.Path) -> None:
             p = tree / "docs" / "specifications" / "grpc-api" / "deck" / "v1" / "deck.proto"
@@ -120,14 +157,41 @@ def main() -> int:
             text = p.read_text(encoding="utf-8").replace("i.flags.limit(500, 1000000)", "i.flags.limit(400, 1000000)")
             p.write_text(text, encoding="utf-8")
 
-        assert_case("CLI default limit change without regenerating fails", mutate_cli_default, True, "differs from fresh generation")
+        assert_case(
+            "CLI default limit change without regenerating fails command-line.md",
+            mutate_cli_default,
+            True,
+            "FAIL generated file command-line.md is up to date",
+        )
+
+        def mutate_poll_answer_limit(tree: pathlib.Path) -> None:
+            p = tree / "internal" / "cli" / "content.go"
+            text = p.read_text(encoding="utf-8").replace("len(answers) > 10", "len(answers) > 5")
+            p.write_text(text, encoding="utf-8")
+
+        assert_case(
+            "poll answer limit change without regenerating fails command-line.md",
+            mutate_poll_answer_limit,
+            True,
+            "FAIL generated file command-line.md is up to date",
+        )
 
         def mutate_management_cmd(tree: pathlib.Path) -> None:
             p = tree / "cmd" / "deck" / "service_commands.go"
-            text = p.read_text(encoding="utf-8") + '\n// synthetic check: if args[0] == "service" && args[1] == "reload" {}\n'
-            p.write_text(text, encoding="utf-8")
+            handler = (
+                '\nfunc reloadHandler(args []string) bool {\n'
+                '\tif len(args) >= 2 && args[0] == "service" {\n'
+                '\t\tswitch args[1] {\n'
+                '\t\tcase "reload":\n'
+                '\t\t\treturn true\n'
+                '\t\t}\n'
+                '\t}\n'
+                '\treturn false\n'
+                '}\n'
+            )
+            p.write_text(p.read_text(encoding="utf-8") + handler, encoding="utf-8")
 
-        assert_case("new management command fails generator", mutate_management_cmd, True, "management commands mismatch")
+        assert_case("new switch-dispatched management command fails generator", mutate_management_cmd, True, "management commands mismatch")
 
         def mutate_obsolete_page(tree: pathlib.Path) -> None:
             p = tree / "docs" / "user" / "obsolete-ref.md"
@@ -142,14 +206,14 @@ def main() -> int:
         assert_case("obsolete definition copy fails", mutate_obsolete_def, True, "no obsolete files in docs/user/definitions/")
 
         def mutate_unused_asset(tree: pathlib.Path) -> None:
-            unused = tree / "docs" / "user" / "examples" / "unused.txt"
-            unused.write_text("unused\n", encoding="utf-8")
+            unused = tree / "docs" / "user" / "examples" / "client-unused.yml"
+            shutil.copyfile(tree / "docs" / "user" / "examples" / "client.yml", unused)
             docs_yml = tree / "docs" / "user" / "docs.yml"
             cfg = yaml.safe_load(docs_yml.read_text(encoding="utf-8"))
-            cfg["assets"].append("examples/unused.txt")
+            cfg["assets"].append("examples/client-unused.yml")
             docs_yml.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
 
-        assert_case("listed-but-unused asset fails", mutate_unused_asset, True, "Listed asset not published: examples/unused.txt")
+        assert_case("listed-but-unused asset fails", mutate_unused_asset, True, "Listed asset not published: examples/client-unused.yml")
 
         def mutate_remove_sole_link(tree: pathlib.Path) -> None:
             for md in (tree / "docs" / "user").rglob("*.md"):
@@ -179,6 +243,26 @@ def main() -> int:
 
         assert_case("autolink design-document URL fails", mutate_autolink_design_url, True, "external link does not target design docs")
 
+        def mutate_linked_image_design(tree: pathlib.Path) -> None:
+            p = tree / "docs" / "user" / "events.md"
+            p.write_text(
+                p.read_text(encoding="utf-8")
+                + "\n[![d](assets/demo.gif)](../specifications/events.yml)\n",
+                encoding="utf-8",
+            )
+
+        assert_case("linked image to design document fails", mutate_linked_image_design, True, "escapes docs/user/")
+
+        def mutate_bracketed_link_text_design(tree: pathlib.Path) -> None:
+            p = tree / "docs" / "user" / "events.md"
+            p.write_text(
+                p.read_text(encoding="utf-8")
+                + "\nSee [the [events] spec](https://github.com/wyrd-company/deck/blob/main/docs/specifications/events.yml).\n",
+                encoding="utf-8",
+            )
+
+        assert_case("bracketed link text to design document fails", mutate_bracketed_link_text_design, True, "external link does not target design docs")
+
         def mutate_ref_design_link(tree: pathlib.Path) -> None:
             p = tree / "docs" / "user" / "events.md"
             p.write_text(
@@ -205,6 +289,18 @@ def main() -> int:
 
         assert_case("relative design-document escape fails", mutate_relative_design_link, True, "escapes docs/user/")
 
+        def mutate_valid_underscore_fragment(tree: pathlib.Path) -> None:
+            p = tree / "docs" / "user" / "events.md"
+            p.write_text(p.read_text(encoding="utf-8") + "\nSee [poll vote](activity-events.md#poll_vote).\n", encoding="utf-8")
+
+        assert_case("underscore heading fragment #poll_vote passes", mutate_valid_underscore_fragment, False, "user-docs check: pass")
+
+        def mutate_broken_underscore_fragment(tree: pathlib.Path) -> None:
+            p = tree / "docs" / "user" / "events.md"
+            p.write_text(p.read_text(encoding="utf-8") + "\nSee [poll vote](activity-events.md#pollvote).\n", encoding="utf-8")
+
+        assert_case("stripped-underscore heading fragment #pollvote fails", mutate_broken_underscore_fragment, True, "unknown heading #pollvote")
+
         def mutate_broken_fragment(tree: pathlib.Path) -> None:
             p = tree / "docs" / "user" / "posting.md"
             p.write_text(p.read_text(encoding="utf-8") + "\nSee [missing](reading.md#does-not-exist).\n", encoding="utf-8")
@@ -217,7 +313,19 @@ def main() -> int:
             del data["thread_id"]
             p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
-        assert_case("invalid downloadable example fails", mutate_invalid_example, True, "example examples/message.json validates")
+        assert_case("invalid downloadable JSON example fails", mutate_invalid_example, True, "example examples/message.json validates")
+
+        def mutate_invalid_new_yaml_example(tree: pathlib.Path) -> None:
+            p = tree / "docs" / "user" / "examples" / "client-approle.yml"
+            p.write_text("service:\n  address: example:2222\n  bogus: 1\n", encoding="utf-8")
+
+        assert_case("new invalid client YAML example fails", mutate_invalid_new_yaml_example, True, "example examples/client-approle.yml validates")
+
+        def mutate_uncovered_example(tree: pathlib.Path) -> None:
+            p = tree / "docs" / "user" / "examples" / "orphan.toml"
+            p.write_text("a = 1\n", encoding="utf-8")
+
+        assert_case("uncovered example file under examples/ fails", mutate_uncovered_example, True, "uncovered example file under docs/user/examples/")
 
     if failures:
         print("\n".join(failures), file=sys.stderr)
