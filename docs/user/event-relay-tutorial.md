@@ -133,7 +133,7 @@ python3 -c '
 import json, sys
 data = json.loads(sys.argv[1])
 for session in data.get("sessions", []):
-    pairs = " ".join(f"{item[\"name\"]}={item[\"value\"]}" for item in session["identifiers"])
+    pairs = " ".join(item["name"] + "=" + item["value"] for item in session["identifiers"])
     print(f"wake: {pairs}")
 ' "$resolved"
 EOF
