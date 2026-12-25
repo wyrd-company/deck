@@ -7,8 +7,9 @@ Checks:
 2. Downloadable example validation against canonical JSON Schemas.
 3. Front matter, reserved/unique slugs, and 1:1 docs.yml nav coverage.
 4. Heading hierarchy (no skipped heading levels) and relative/external link
-   hygiene (resolving relative page links, heading fragments, and downloads;
-   forbidding links into design documents including full GitHub URLs).
+   hygiene across inline links, autolinks, reference definitions, and HTML
+   src/href attributes (resolving relative page links, heading fragments, and
+   downloads; forbidding links into design documents including full GitHub URLs).
 5. Per-listed-asset used-asset rule: every entry in docs/user/docs.yml `assets`
    must exist under docs/user/ AND either be named by a product field or linked
    by exact page-relative path from an owning product page.
@@ -51,18 +52,17 @@ RESERVED_SLUGS = {"index", "changelog"}
 
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
-MD_LINK_RE = re.compile(r"(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
-HTML_SRC_RE = re.compile(r'\b(?:src|href)="([^"]+)"')
+MD_LINK_RE = re.compile(r'(!?)\[([^\]]*)\]\((?:<([^>\n]+)>|([^)\s]+))(?:\s+(?:"[^"]*"|\'[^\']*\'))?\)')
+AUTOLINK_RE = re.compile(r"<((?:https?|mailto|tel):[^>\s]+)>")
+REF_DEF_RE = re.compile(r'^\s{0,3}\[([^\]]+)\]:\s*(?:<([^>\n]+)>|([^\s]+))(?:\s+(?:"[^"]*"|\'[^\']*\'|\([^)]*\)))?\s*$')
+HTML_SRC_RE = re.compile(r"""\b(?:src|href)=["']([^"']+)["']""")
 
 
 def github_slug(heading: str) -> str:
     text = heading.strip()
-    # Strip inline markdown links [label](url) -> label
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
-    # Strip backticks and emphasis markers
     text = text.replace("`", "").replace("*", "").replace("_", "")
     text = text.lower()
-    # Keep ASCII letters, digits, spaces, and hyphens
     cleaned = []
     for ch in text:
         if ch.isalnum() or ch in (" ", "-"):
@@ -127,14 +127,29 @@ def extract_headings(body: str) -> tuple[set[str], list[tuple[int, int, str]]]:
 
 
 def extract_links(body: str) -> list[tuple[int, bool, str]]:
-    """Return list of (lineno, is_image, raw_target) outside code fences and inline code."""
+    """Return list of (lineno, is_image, raw_target) outside code fences and inline code.
+
+    Covers inline links/images (including angle-bracketed destinations),
+    Markdown autolinks (`<https://...>`), reference-style link definitions
+    (`[label]: target`), and HTML `src`/`href` attributes.
+    """
     results: list[tuple[int, bool, str]] = []
     for lineno, line in strip_fenced_code(body):
-        # Remove inline code spans so examples like `[text](target)` in backticks are ignored.
+        m_ref = REF_DEF_RE.match(line)
+        if m_ref:
+            target = m_ref.group(2) or m_ref.group(3)
+            results.append((lineno, False, target))
+            continue
         scrubbed = re.sub(r"`[^`]*`", "", line)
         for m in MD_LINK_RE.finditer(scrubbed):
-            results.append((lineno, m.group(1) == "!", m.group(3)))
-        for m in HTML_SRC_RE.finditer(scrubbed):
+            target = m.group(3) or m.group(4)
+            results.append((lineno, m.group(1) == "!", target))
+        # Strip matched inline links before scanning for standalone autolinks so
+        # `[x](<https://...>)` is not double-reported.
+        without_inline = MD_LINK_RE.sub("", scrubbed)
+        for m in AUTOLINK_RE.finditer(without_inline):
+            results.append((lineno, False, m.group(1)))
+        for m in HTML_SRC_RE.finditer(without_inline):
             results.append((lineno, False, m.group(1)))
     return results
 
@@ -164,7 +179,6 @@ def check_generated_freshness(binary: pathlib.Path | None, failures: list[str]) 
             report("user-docs generator succeeds", False, str(exc))
             return
 
-        # Check every expected generated file exists and matches byte-for-byte
         for rel in sorted(expected_relpaths):
             actual = USER_DOCS / rel
             expected = tmp_dir / rel
@@ -178,7 +192,6 @@ def check_generated_freshness(binary: pathlib.Path | None, failures: list[str]) 
                 "differs from fresh generation; run `task docs:generate`",
             )
 
-        # Check for obsolete files under docs/user/definitions/
         defs_dir = USER_DOCS / "definitions"
         actual_defs = (
             {p.relative_to(USER_DOCS).as_posix() for p in defs_dir.rglob("*") if p.is_file()}
@@ -193,7 +206,6 @@ def check_generated_freshness(binary: pathlib.Path | None, failures: list[str]) 
             ", ".join(obsolete_defs),
         )
 
-        # Check for obsolete generated Markdown pages carrying GENERATED_MARKER
         obsolete_pages: list[str] = []
         for md in sorted(USER_DOCS.rglob("*.md")):
             rel = md.relative_to(USER_DOCS).as_posix()
@@ -249,7 +261,6 @@ def main() -> int:
     listed_assets: list[str] = docs_cfg.get("assets", []) or []
     check("docs.yml assets list has unique entries", len(listed_assets) == len(set(listed_assets)))
 
-    # Validate downloadable examples against canonical schemas
     example_checks = [
         (SPECS / "configuration.client.schema.json", [USER_DOCS / "examples" / "client.yml"]),
         (SPECS / "configuration.service.schema.json", [USER_DOCS / "examples" / "service.yml"]),
@@ -278,7 +289,6 @@ def main() -> int:
         check(f"{rel} slug is unique", slug not in slug_to_path, f"duplicate slug {slug}")
         slug_to_path[slug] = md
         headings, levels = extract_headings(body)
-        # Heading hierarchy check: no jumps > 1 level, at most one H1
         h1_count = sum(1 for _, lvl, _ in levels if lvl == 1)
         check(f"{rel} has at most one H1", h1_count <= 1, f"found {h1_count} H1 headings")
         prev_lvl = 0
@@ -334,7 +344,6 @@ def main() -> int:
                     raw_target,
                 )
                 continue
-            # Relative link inside docs/user/
             target_path_str = urllib.parse.unquote(parsed.path)
             fragment = urllib.parse.unquote(parsed.fragment)
             joined = posixpath.normpath(posixpath.join(page_dir, target_path_str)) if page_dir else posixpath.normpath(target_path_str)
@@ -364,7 +373,6 @@ def main() -> int:
                     joined in listed_set,
                     f"add {joined} to docs/user/docs.yml assets",
                 )
-                # Verify exact page-relative path normalization matches what wyrd.foo used-assets looks for
                 expected_page_rel = posixpath.relpath(joined, page_dir or ".")
                 if target_path_str == expected_page_rel:
                     linked_assets_by_exact_page_rel.add(joined)

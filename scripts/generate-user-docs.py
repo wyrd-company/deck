@@ -2,7 +2,8 @@
 """Generate published reference pages and public definition copies under docs/user/.
 
 Sources of truth:
-- CLI flags, error categories, and live --help output from cmd/deck and internal/cli
+- CLI flags, defaults, limits, error categories, management command dispatch,
+  and live --help output from cmd/deck and internal/cli
 - docs/specifications/configuration.client.schema.json
 - docs/specifications/configuration.service.schema.json
 - docs/specifications/events.activity.schema.json
@@ -31,15 +32,17 @@ DEFINITION_COPIES = [
     ("grpc-api/deck/v1/deck.proto", "definitions/grpc-api/deck/v1/deck.proto"),
 ]
 
-# Metadata for every option parsed in internal/cli/flags.go. The generator parses
-# flags.go and fails if any flag is missing from this table, preventing drift.
-CLI_OPTION_META: dict[str, tuple[str, str, str, str]] = {
+# Prose descriptions and placeholder labels for CLI flags. Option kind (Flag vs
+# value) is derived directly from `var bools` in internal/cli/flags.go, and
+# numeric limits/defaults are parsed directly from Go source so changes fail
+# freshness checks immediately.
+CLI_OPTION_PROSE: dict[str, tuple[str | None, str, str, str]] = {
     "config": ("`PATH`", "No", "OS user database `.config/deck/config.yml` (client) or `/etc/deck/config.yml` (service)", "Path to the YAML configuration file."),
-    "json": ("Flag", "No", "`false`", "Write one JSON object to stdout instead of plain text."),
-    "help": ("Flag", "No", "`false`", "Print command usage and exit 0."),
-    "h": ("Flag", "No", "`false`", "Shorthand for `--help`."),
+    "json": (None, "No", "`false`", "Write one JSON object to stdout instead of plain text."),
+    "help": (None, "No", "`false`", "Print command usage and exit 0."),
+    "h": (None, "No", "`false`", "Shorthand for `--help`."),
     "session": ("`NAME=VALUE`", "No", "From `session.variables`", "Override ambient session detection with one explicit identifier. Not accepted by `resolve`."),
-    "no-color": ("Flag", "No", "`false`", "Accepted for CLI compatibility; `deck` emits plain text without ANSI colors."),
+    "no-color": (None, "No", "`false`", "Accepted for CLI compatibility; `deck` emits plain text without ANSI colors."),
     "title": ("`TITLE`", "No", "Required on `post`", "Thread title, 1 to 100 characters."),
     "tag": ("`TAG`", "Yes", "None", "Forum tag name or snowflake (forum and media channels only, up to 5)."),
     "text": ("`TEXT`", "No", "None", "Message text in Discord markdown (up to 2,000 characters, or 4,096 with a persona). Mutually exclusive with `--text-file`."),
@@ -50,16 +53,16 @@ CLI_OPTION_META: dict[str, tuple[str, str, str, str]] = {
     "components": ("`PATH`", "No", "None", "Path (or `-` for stdin) to a JSON file containing an array of Discord top-level component objects."),
     "poll": ("`QUESTION`", "No", "None", "Poll question (up to 300 characters). Requires 1 to 10 `--answer` flags."),
     "answer": ("`TEXT`", "Yes", "None", "Poll answer choice (up to 55 characters each, 1 to 10 values). Requires `--poll`."),
-    "poll-duration": ("`DURATION`", "No", "`24h`", "Positive Go duration rounded up to whole hours, up to `768h`. Requires `--poll`."),
-    "poll-multiselect": ("Flag", "No", "`false`", "Allow respondents to pick multiple poll answers. Requires `--poll`."),
-    "file": ("`PATH`", "Yes", "None", "Attach a file (or `-` for stdin, named `stdin`) to the message (up to 10 files; total encoded request at most 64 MiB)."),
+    "poll-duration": ("`DURATION`", "No", "`{poll_duration_default_hours}h`", "Positive Go duration rounded up to whole hours, up to `{poll_duration_max_hours}h`. Requires `--poll`."),
+    "poll-multiselect": (None, "No", "`false`", "Allow respondents to pick multiple poll answers. Requires `--poll`."),
+    "file": ("`PATH`", "Yes", "None", "Attach a file (or `-` for stdin, named `stdin`) to the message (up to 10 files; total encoded request at most {max_request_mib} MiB)."),
     "persona": ("`NAME`", "No", "`default_persona`", "Send with a named persona from client configuration. Mutually exclusive with `--no-persona`."),
-    "no-persona": ("Flag", "No", "`false`", "Disable `default_persona` for this send. Mutually exclusive with `--persona`."),
+    "no-persona": (None, "No", "`false`", "Disable `default_persona` for this send. Mutually exclusive with `--persona`."),
     "nonce": ("`NONCE`", "No", "Generated 20-char alphanumeric", "Client send identifier (1 to 25 ASCII letters or digits) for explicitly repeating an uncertain send."),
     "reply-to": ("`MESSAGE`", "No", "None", "Message snowflake in the target thread to reply to in Discord."),
-    "all": ("Flag", "No", "`false`", "Include threads with zero unread activity."),
-    "keep-unread": ("Flag", "No", "`false`", "Print unread activity without advancing read cursors."),
-    "limit": ("`N`", "No", "`500` on `read`; `50` on `history`", "Maximum items to return (`1` to `1000000` on `read`; `1` to `100` on `history`)."),
+    "all": (None, "No", "`false`", "Include threads with zero unread activity."),
+    "keep-unread": (None, "No", "`false`", "Print unread activity without advancing read cursors."),
+    "limit": ("`N`", "No", "`{read_limit_default}` on `read`; `{history_limit_default}` on `history`", "Maximum items to return (`1` to `{read_limit_max}` on `read`; `1` to `{history_limit_max}` on `history`)."),
     "after": ("`MESSAGE`", "No", "None", "Return messages after this Discord message snowflake. Mutually exclusive with `--before`."),
     "before": ("`MESSAGE`", "No", "None", "Return messages before this Discord message snowflake. Mutually exclusive with `--after`."),
     "timeout": ("`DURATION`", "No", "Wait until interrupted", "Positive Go duration to wait for unread activity before exiting 5."),
@@ -185,7 +188,7 @@ MANAGEMENT_COMMANDS = [
     {
         "name": "service health",
         "args": ["service", "health", "--help"],
-        "summary": "Query `GET /healthz` on the loopback address derived from `listen.health` (2-second timeout) and print the JSON body.",
+        "summary": "Query `GET /healthz` on the loopback address derived from `listen.health` ({health_timeout_sec}-second timeout) and print the JSON body.",
         "options": ["--config PATH", "--json", "--help (-h)"],
         "text_output": 'Prints the JSON response body (`{"status":"ok"}` or check details) on stdout. Exits 0 when healthy (HTTP 200), 1 when unhealthy (non-200), 2 on invalid configuration, and 4 when unreachable.',
         "json_output": "Prints the raw `/healthz` JSON body on stdout; on unreachable/config errors prints the standard JSON error object.",
@@ -195,7 +198,7 @@ MANAGEMENT_COMMANDS = [
 
 def md_escape(text: str) -> str:
     cleaned = text.replace("\n", " ").strip()
-    # Wrap bare URL templates/schemes in backticks to satisfy MD034 without altering already-backticked spans.
+
     def wrap_urls(segment: str) -> str:
         segment = re.sub(
             r"(?<!`)\b((?:https?|unix)://[^\s,;)`]+(?:<[^>]+>[^\s,;)`]*)*)",
@@ -224,7 +227,78 @@ def run_deck(binary: pathlib.Path, args: list[str]) -> str:
     return proc.stdout.rstrip("\n")
 
 
-def parse_cli_flags_go() -> tuple[list[str], dict[str, list[str]], set[str]]:
+def parse_cli_source_constants() -> dict[str, int]:
+    read_src = (REPO / "internal" / "cli" / "read.go").read_text(encoding="utf-8")
+    m_read = re.search(r"i\.flags\.limit\((\d+),\s*(\d+)\)", read_src)
+    if not m_read:
+        raise RuntimeError("could not parse read limit default/max in internal/cli/read.go")
+
+    cmds_src = (REPO / "internal" / "cli" / "commands.go").read_text(encoding="utf-8")
+    m_hist = re.search(r"i\.flags\.limit\((\d+),\s*(\d+)\)", cmds_src)
+    if not m_hist:
+        raise RuntimeError("could not parse history limit default/max in internal/cli/commands.go")
+
+    content_src = (REPO / "internal" / "cli" / "content.go").read_text(encoding="utf-8")
+    m_poll_def = re.search(r'f\.duration\("poll-duration",\s*(\d+)\*time\.Hour\)', content_src)
+    m_poll_max = re.search(r"hours\s*>\s*(\d+)", content_src)
+    if not m_poll_def or not m_poll_max:
+        raise RuntimeError("could not parse poll-duration default/max in internal/cli/content.go")
+
+    send_src = (REPO / "internal" / "cli" / "send_request.go").read_text(encoding="utf-8")
+    m_max_size = re.search(r"maxSendRequestSize\s*=\s*(\d+)\s*<<\s*20", send_src)
+    if not m_max_size:
+        raise RuntimeError("could not parse maxSendRequestSize in internal/cli/send_request.go")
+
+    health_src = (REPO / "cmd" / "deck" / "service_health.go").read_text(encoding="utf-8")
+    m_health = re.search(r"const\s+healthTimeout\s*=\s*(\d+)\s*\*\s*time\.Second", health_src)
+    if not m_health:
+        raise RuntimeError("could not parse healthTimeout in cmd/deck/service_health.go")
+
+    return {
+        "read_limit_default": int(m_read.group(1)),
+        "read_limit_max": int(m_read.group(2)),
+        "history_limit_default": int(m_hist.group(1)),
+        "history_limit_max": int(m_hist.group(2)),
+        "poll_duration_default_hours": int(m_poll_def.group(1)),
+        "poll_duration_max_hours": int(m_poll_max.group(1)),
+        "max_request_mib": int(m_max_size.group(1)),
+        "health_timeout_sec": int(m_health.group(1)),
+    }
+
+
+def discover_management_commands(top_help: str) -> set[str]:
+    found: set[str] = set()
+
+    # 1. Discover config/service subcommands from non-test Go sources under cmd/deck/.
+    cmd_dir = REPO / "cmd" / "deck"
+    pair_re = re.compile(
+        r'(?:options\.)?(?:words|args)\[0\]\s*[!=]=\s*"(config|service)"\s*(?:\|\||&&)\s*'
+        r'(?:options\.)?(?:words|args)\[1\]\s*[!=]=\s*"([a-z0-9-]+)"'
+    )
+    shared_validate_re = re.compile(
+        r'words\[1\]\s*!=\s*"([a-z0-9-]+)"\s*\|\|\s*\(words\[0\]\s*!=\s*"config"\s*&&\s*words\[0\]\s*!=\s*"service"\)'
+    )
+    for go_file in sorted(cmd_dir.glob("*.go")):
+        if go_file.name.endswith("_test.go"):
+            continue
+        src = go_file.read_text(encoding="utf-8")
+        for group, subcmd in pair_re.findall(src):
+            found.add(f"{group} {subcmd}")
+        for subcmd in shared_validate_re.findall(src):
+            found.add(f"config {subcmd}")
+            found.add(f"service {subcmd}")
+
+    # 2. Also discover any config/service subcommands listed in `deck --help`.
+    for group in ("config", "service"):
+        m = re.search(rf"\b{group}\s+([a-z0-9-]+(?:/[a-z0-9-]+)*)", top_help)
+        if m:
+            for subcmd in m.group(1).split("/"):
+                found.add(f"{group} {subcmd}")
+
+    return found
+
+
+def parse_cli_flags_go(top_help: str) -> tuple[list[str], dict[str, list[str]], set[str]]:
     src = (REPO / "internal" / "cli" / "flags.go").read_text(encoding="utf-8")
     m_common = re.search(r'var common = "([^"]+)"', src)
     if not m_common:
@@ -243,30 +317,58 @@ def parse_cli_flags_go() -> tuple[list[str], dict[str, list[str]], set[str]]:
         raise RuntimeError("could not parse `var bools` in internal/cli/flags.go")
     bools = set(re.findall(r'"([^"]+)"\s*:\s*true', m_bools.group(1)))
 
-    # Drift guard: every flag in flags.go must be documented in CLI_OPTION_META
+    # Drift guard 1: every flag in flags.go must be documented in CLI_OPTION_PROSE.
     all_flags = set(common)
     for flag_list in options.values():
         all_flags.update(flag_list)
-    missing = sorted(all_flags - set(CLI_OPTION_META))
+    missing = sorted(all_flags - set(CLI_OPTION_PROSE))
     if missing:
         raise RuntimeError(f"undocumented CLI flags in internal/cli/flags.go: {', '.join(missing)}")
-    extra = sorted(set(CLI_OPTION_META) - all_flags)
+    extra = sorted(set(CLI_OPTION_PROSE) - all_flags)
     if extra:
         raise RuntimeError(f"stale CLI flags in generate-user-docs.py not in internal/cli/flags.go: {', '.join(extra)}")
 
-    # Drift guard: every command in flags.go must be in SESSION_COMMANDS
+    # Drift guard 2: option kind (boolean Flag vs value-taking) must match `var bools`.
+    for opt in sorted(all_flags):
+        placeholder = CLI_OPTION_PROSE[opt][0]
+        is_bool = opt in bools
+        if is_bool and placeholder is not None:
+            raise RuntimeError(f"CLI flag --{opt} is boolean in flags.go but has value placeholder {placeholder!r}")
+        if not is_bool and placeholder is None:
+            raise RuntimeError(f"CLI flag --{opt} takes a value in flags.go but has no value placeholder in generate-user-docs.py")
+
+    # Drift guard 3: every session command in flags.go must be in SESSION_COMMANDS.
     documented_cmds = {c["name"] for c in SESSION_COMMANDS}
     actual_cmds = set(options.keys())
     if documented_cmds != actual_cmds:
         raise RuntimeError(
             f"CLI commands mismatch: documented={sorted(documented_cmds)} actual={sorted(actual_cmds)}"
         )
+
+    # Drift guard 4: every management command in cmd/deck/*.go or --help must be in MANAGEMENT_COMMANDS.
+    discovered_mgmt = discover_management_commands(top_help)
+    documented_mgmt = {c["name"] for c in MANAGEMENT_COMMANDS}
+    if discovered_mgmt != documented_mgmt:
+        raise RuntimeError(
+            f"management commands mismatch: documented={sorted(documented_mgmt)} discovered={sorted(discovered_mgmt)}"
+        )
+
     return common, options, bools
 
 
+def format_option_row(opt: str, bools: set[str], constants: dict[str, int], *, single_dash_allowed: bool = False) -> str:
+    placeholder, rep, default_tmpl, desc_tmpl = CLI_OPTION_PROSE[opt]
+    val = "Flag" if opt in bools else (placeholder or "`VALUE`")
+    default = default_tmpl.format(**constants)
+    desc = desc_tmpl.format(**constants)
+    flag_name = f"`-{opt}`" if (single_dash_allowed and len(opt) == 1) else f"`--{opt}`"
+    return f"| {flag_name} | {val} | {rep} | {default} | {md_escape(desc)} |"
+
+
 def generate_command_line_md(binary: pathlib.Path) -> str:
-    common, options, _bools = parse_cli_flags_go()
     top_help = run_deck(binary, ["--help"])
+    common, options, bools = parse_cli_flags_go(top_help)
+    constants = parse_cli_source_constants()
 
     lines: list[str] = [
         "---",
@@ -298,9 +400,7 @@ def generate_command_line_md(binary: pathlib.Path) -> str:
         "| --- | --- | --- | --- | --- |",
     ]
     for opt in common:
-        val, rep, default, desc = CLI_OPTION_META[opt]
-        flag_name = f"`-{opt}`" if len(opt) == 1 else f"`--{opt}`"
-        lines.append(f"| {flag_name} | {val} | {rep} | {default} | {md_escape(desc)} |")
+        lines.append(format_option_row(opt, bools, constants, single_dash_allowed=True))
 
     lines.extend([
         "",
@@ -335,8 +435,7 @@ def generate_command_line_md(binary: pathlib.Path) -> str:
                 "| --- | --- | --- | --- | --- |",
             ])
             for opt in cmd_flags:
-                val, rep, default, desc = CLI_OPTION_META[opt]
-                lines.append(f"| `--{opt}` | {val} | {rep} | {default} | {md_escape(desc)} |")
+                lines.append(format_option_row(opt, bools, constants))
             lines.append("")
         unread_note = "Yes (prints `unread:` on stderr or includes `unread` in JSON)." if cmd["session_command"] else "No (does not contact the service or report unread activity)."
         lines.extend([
@@ -356,7 +455,7 @@ def generate_command_line_md(binary: pathlib.Path) -> str:
         lines.extend([
             f"### `deck {cmd['name']}`",
             "",
-            cmd["summary"],
+            cmd["summary"].format(**constants),
             "",
             "```text",
             help_text,
@@ -384,7 +483,7 @@ def generate_command_line_md(binary: pathlib.Path) -> str:
         "| --- | --- | --- |",
         "| `0` | — | Command succeeded. |",
         "| `1` | `failed` | Authentication failure, host-key mismatch, local store error, unhealthy service, or gRPC `INTERNAL` / `UNAUTHENTICATED` / `UNKNOWN`. |",
-        "| `2` | `invalid` | Usage error, invalid configuration, invalid event payload, invalid UTF-8 or size over 64 MiB, or gRPC `INVALID_ARGUMENT`. |",
+        f"| `2` | `invalid` | Usage error, invalid configuration, invalid event payload, invalid UTF-8 or size over {constants['max_request_mib']} MiB, or gRPC `INVALID_ARGUMENT`. |",
         "| `3` | `refused` | Target excluded by local `channels.allow`/`channels.deny`, gRPC `PERMISSION_DENIED` / `NOT_FOUND` / `FAILED_PRECONDITION`, or `listen` with no touched thread. |",
         "| `4` | `unavailable` | Service, OpenBao/Vault, or `/healthz` unreachable; gRPC `UNAVAILABLE` / `RESOURCE_EXHAUSTED` / `DEADLINE_EXCEEDED`; or a send with `outcome unknown`. |",
         "| `5` | `timeout` | `deck listen --timeout` expired without unread activity. |",
@@ -439,9 +538,10 @@ def schema_type_summary(root: dict, node: dict) -> str:
     return str(t)
 
 
-def schema_constraints(root: dict, node: dict) -> str:
-    resolved = resolve_ref(root, node)
+def _scalar_constraints(resolved: dict) -> list[str]:
     parts: list[str] = []
+    if "const" in resolved:
+        parts.append(f"exact `{json.dumps(resolved['const'])}`")
     if "pattern" in resolved:
         parts.append(f"pattern `{resolved['pattern'].replace('|', '\\|')}`")
     if "format" in resolved:
@@ -462,6 +562,52 @@ def schema_constraints(root: dict, node: dict) -> str:
         parts.append("unique items")
     if "maxProperties" in resolved:
         parts.append(f"at most {resolved['maxProperties']} property")
+    return parts
+
+
+def schema_constraints(root: dict, node: dict) -> str:
+    resolved = resolve_ref(root, node)
+    parts = _scalar_constraints(resolved)
+
+    # Array item constraints (for arrays of primitives / $ref scalars).
+    if resolved.get("type") == "array" and isinstance(resolved.get("items"), dict):
+        item_resolved = resolve_ref(root, resolved["items"])
+        if item_resolved.get("type") != "object":
+            item_parts = _scalar_constraints(item_resolved)
+            for p in item_parts:
+                parts.append(f"item {p}")
+
+    # Map key constraints (`propertyNames`) and map value constraints (`additionalProperties`).
+    if isinstance(resolved.get("propertyNames"), dict):
+        pn_node = resolved["propertyNames"]
+        pn_resolved = resolve_ref(root, pn_node)
+        key_parts = _scalar_constraints(pn_resolved)
+        if "$ref" in pn_node and pn_node["$ref"].startswith("#/$defs/"):
+            def_name = pn_node["$ref"].split("/", 2)[2]
+            key_prefix = f"keys `$defs/{def_name}`"
+        else:
+            key_prefix = "keys"
+        if key_parts:
+            parts.append(f"{key_prefix} ({'; '.join(key_parts)})")
+        else:
+            parts.append(key_prefix)
+    if isinstance(resolved.get("additionalProperties"), dict):
+        ap_resolved = resolve_ref(root, resolved["additionalProperties"])
+        if ap_resolved.get("type") != "object":
+            val_parts = _scalar_constraints(ap_resolved)
+            for p in val_parts:
+                parts.append(f"value {p}")
+
+    # Union (`oneOf`) branch constraints (for example `keys[].grants[].channels`).
+    if isinstance(resolved.get("oneOf"), list):
+        branch_summaries: list[str] = []
+        for branch in resolved["oneOf"]:
+            b_summary = schema_constraints(root, branch)
+            if b_summary != "—":
+                branch_summaries.append(b_summary)
+        if branch_summaries:
+            parts.append(" or ".join(branch_summaries))
+
     return "; ".join(parts) if parts else "—"
 
 
@@ -483,7 +629,11 @@ def walk_schema_fields(
         type_str = schema_type_summary(root, prop_node)
         default_str = defaults.get(path, "—")
         constraints = schema_constraints(root, prop_node)
-        desc = prop_node.get("description") or prop_resolved.get("description") or "—"
+        desc = prop_node.get("description") or prop_resolved.get("description")
+        if not desc and prop_resolved.get("type") == "array" and isinstance(prop_resolved.get("items"), dict):
+            item_node = prop_resolved["items"]
+            desc = item_node.get("description") or resolve_ref(root, item_node).get("description")
+        desc = desc or "—"
         rows.append((f"`{path}`", type_str, is_req, default_str, constraints, md_escape(desc)))
 
         if prop_resolved.get("type") == "object" and "properties" in prop_resolved:
@@ -493,8 +643,10 @@ def walk_schema_fields(
             if ap.get("type") == "object" and "properties" in ap:
                 walk_schema_fields(root, ap, f"{path}.<name>", set(ap.get("required", [])), defaults, rows)
         elif prop_resolved.get("type") == "array" and isinstance(prop_resolved.get("items"), dict):
-            item_resolved = resolve_ref(root, prop_resolved["items"])
-            if item_resolved.get("type") == "object" and "properties" in item_resolved:
+            item_node = prop_resolved["items"]
+            # Descend into inline array-item objects (do not duplicate named $defs objects that have their own section unless config).
+            item_resolved = resolve_ref(root, item_node)
+            if item_resolved.get("type") == "object" and "properties" in item_resolved and "$ref" not in item_node:
                 walk_schema_fields(root, item_resolved, f"{path}[]", set(item_resolved.get("required", [])), defaults, rows)
 
 
@@ -697,17 +849,14 @@ def generate_activity_events_md() -> str:
         if def_node.get("description"):
             lines.extend([def_node["description"], ""])
         if def_node.get("type") == "object" and "properties" in def_node:
-            req = set(def_node.get("required", []))
+            def_rows: list[tuple[str, str, str, str, str, str]] = []
+            walk_schema_fields(schema, def_node, "", set(def_node.get("required", [])), {}, def_rows)
             lines.extend([
                 "| Field | Type | Required | Constraints | Description |",
                 "| --- | --- | --- | --- | --- |",
             ])
-            for fname, fnode in def_node["properties"].items():
-                ftype = schema_type_summary(schema, fnode)
-                freq = "Yes" if fname in req else "No"
-                fcon = schema_constraints(schema, fnode)
-                fdesc = md_escape(fnode.get("description") or resolve_ref(schema, fnode).get("description") or "—")
-                lines.append(f"| `{fname}` | {ftype} | {freq} | {fcon} | {fdesc} |")
+            for fname, ftype, freq, _fdefault, fcon, fdesc in def_rows:
+                lines.append(f"| {fname} | {ftype} | {freq} | {fcon} | {fdesc} |")
             lines.append("")
         else:
             lines.extend([
@@ -752,15 +901,17 @@ def parse_proto(path: pathlib.Path) -> dict:
             continue
         if stripped.startswith("import "):
             m = re.match(r'import\s+"([^"]+)";', stripped)
-            if m:
-                imports.append(m.group(1))
+            if not m:
+                raise RuntimeError(f"{path}:{i + 1}: unrecognized import statement: {stripped}")
+            imports.append(m.group(1))
             pending_comments = []
             i += 1
             continue
         if stripped.startswith("option go_package"):
             m = re.search(r'"([^"]+)"', stripped)
-            if m:
-                go_package = m.group(1)
+            if not m:
+                raise RuntimeError(f"{path}:{i + 1}: unrecognized option statement: {stripped}")
+            go_package = m.group(1)
             pending_comments = []
             i += 1
             continue
@@ -784,7 +935,7 @@ def parse_proto(path: pathlib.Path) -> dict:
                         s,
                     )
                     if not m_rpc:
-                        raise RuntimeError(f"could not parse rpc line: {s}")
+                        raise RuntimeError(f"{path}:{i + 1}: could not parse rpc line: {s}")
                     svc["rpcs"].append({
                         "name": m_rpc.group(1),
                         "client_stream": bool(m_rpc.group(2)),
@@ -794,6 +945,8 @@ def parse_proto(path: pathlib.Path) -> dict:
                         "doc": " ".join(rpc_doc),
                     })
                     rpc_doc = []
+                else:
+                    raise RuntimeError(f"{path}:{i + 1}: unrecognized line in service {svc['name']}: {s}")
                 i += 1
             services.append(svc)
             i += 1
@@ -814,13 +967,14 @@ def parse_proto(path: pathlib.Path) -> dict:
                     val_doc = []
                 else:
                     m_val = re.match(r"(\w+)\s*=\s*(\d+);", s)
-                    if m_val:
-                        enum["values"].append({
-                            "name": m_val.group(1),
-                            "number": int(m_val.group(2)),
-                            "doc": " ".join(val_doc),
-                        })
-                        val_doc = []
+                    if not m_val:
+                        raise RuntimeError(f"{path}:{i + 1}: unrecognized line in enum {enum['name']}: {s}")
+                    enum["values"].append({
+                        "name": m_val.group(1),
+                        "number": int(m_val.group(2)),
+                        "doc": " ".join(val_doc),
+                    })
+                    val_doc = []
                 i += 1
             enums.append(enum)
             i += 1
@@ -850,14 +1004,25 @@ def parse_proto(path: pathlib.Path) -> dict:
                 elif s == "":
                     field_doc = []
                 elif s.startswith("oneof "):
-                    m_oo = re.match(r"oneof\s+(\w+)\s*\{", s)
-                    if m_oo:
-                        current_oneof = m_oo.group(1)
+                    m_oo = re.match(r"oneof\s+(\w+)\s*\{$", s)
+                    if not m_oo:
+                        raise RuntimeError(f"{path}:{i + 1}: unrecognized oneof in message {msg['name']}: {s}")
+                    current_oneof = m_oo.group(1)
                     field_doc = []
                 else:
-                    m_field = re.match(r"(repeated\s+)?([\w.]+)\s+(\w+)\s*=\s*(\d+);", s)
-                    if m_field:
-                        label = "repeated " if m_field.group(1) else ""
+                    m_map = re.match(r"map<\s*([\w.]+)\s*,\s*([\w.]+)\s*>\s+(\w+)\s*=\s*(\d+);", s)
+                    m_field = re.match(r"(repeated\s+|optional\s+)?([\w.]+)\s+(\w+)\s*=\s*(\d+);", s)
+                    if m_map:
+                        msg["fields"].append({
+                            "name": m_map.group(3),
+                            "type": f"map<{m_map.group(1)}, {m_map.group(2)}>",
+                            "number": int(m_map.group(4)),
+                            "oneof": current_oneof or "",
+                            "doc": " ".join(field_doc),
+                        })
+                        field_doc = []
+                    elif m_field:
+                        label = m_field.group(1) or ""
                         msg["fields"].append({
                             "name": m_field.group(3),
                             "type": label + m_field.group(2),
@@ -866,11 +1031,13 @@ def parse_proto(path: pathlib.Path) -> dict:
                             "doc": " ".join(field_doc),
                         })
                         field_doc = []
+                    else:
+                        raise RuntimeError(f"{path}:{i + 1}: unrecognized field in message {msg['name']}: {s}")
                 i += 1
             messages.append(msg)
             i += 1
             continue
-        i += 1
+        raise RuntimeError(f"{path}:{i + 1}: unrecognized top-level statement: {stripped}")
 
     return {
         "package": package,

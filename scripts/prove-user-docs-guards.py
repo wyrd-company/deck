@@ -34,8 +34,10 @@ def build_binary(tmp_dir: pathlib.Path) -> pathlib.Path:
 def clone_check_tree(dest: pathlib.Path) -> None:
     shutil.copytree(REPO / "docs", dest / "docs")
     shutil.copytree(REPO / "scripts", dest / "scripts")
+    shutil.copytree(REPO / "cmd", dest / "cmd")
     (dest / "internal" / "cli").mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(REPO / "internal" / "cli" / "flags.go", dest / "internal" / "cli" / "flags.go")
+    for name in ("flags.go", "read.go", "commands.go", "content.go", "send_request.go"):
+        shutil.copyfile(REPO / "internal" / "cli" / name, dest / "internal" / "cli" / name)
 
 
 def run_check(tree: pathlib.Path, binary: pathlib.Path) -> subprocess.CompletedProcess[str]:
@@ -79,9 +81,25 @@ def main() -> int:
 
         def mutate_proto(tree: pathlib.Path) -> None:
             p = tree / "docs" / "specifications" / "grpc-api" / "deck" / "v1" / "deck.proto"
-            p.write_text(p.read_text(encoding="utf-8") + "\n// Mutated comment\n", encoding="utf-8")
+            text = p.read_text(encoding="utf-8").replace(
+                "uint64 channel_id = 2;",
+                "uint64 channel_id = 2;\n  map<string, string> labels = 9;",
+                1,
+            )
+            p.write_text(text, encoding="utf-8")
 
-        assert_case("proto drift without regenerating fails", mutate_proto, True, "differs from fresh generation")
+        assert_case("proto map field drift without regenerating fails", mutate_proto, True, "differs from fresh generation")
+
+        def mutate_proto_unknown(tree: pathlib.Path) -> None:
+            p = tree / "docs" / "specifications" / "grpc-api" / "deck" / "v1" / "deck.proto"
+            text = p.read_text(encoding="utf-8").replace(
+                "uint64 channel_id = 2;",
+                "uint64 channel_id = 2;\n  reserved 99;",
+                1,
+            )
+            p.write_text(text, encoding="utf-8")
+
+        assert_case("unrecognized proto syntax fails generator", mutate_proto_unknown, True, "unrecognized field in message ChannelRef")
 
         def mutate_cli_flags(tree: pathlib.Path) -> None:
             p = tree / "internal" / "cli" / "flags.go"
@@ -89,6 +107,27 @@ def main() -> int:
             p.write_text(text, encoding="utf-8")
 
         assert_case("undocumented CLI flag fails generator", mutate_cli_flags, True, "undocumented CLI flags")
+
+        def mutate_cli_bool_kind(tree: pathlib.Path) -> None:
+            p = tree / "internal" / "cli" / "flags.go"
+            text = p.read_text(encoding="utf-8").replace(', "poll-multiselect": true', "")
+            p.write_text(text, encoding="utf-8")
+
+        assert_case("CLI option kind change fails generator", mutate_cli_bool_kind, True, "CLI flag --poll-multiselect takes a value")
+
+        def mutate_cli_default(tree: pathlib.Path) -> None:
+            p = tree / "internal" / "cli" / "read.go"
+            text = p.read_text(encoding="utf-8").replace("i.flags.limit(500, 1000000)", "i.flags.limit(400, 1000000)")
+            p.write_text(text, encoding="utf-8")
+
+        assert_case("CLI default limit change without regenerating fails", mutate_cli_default, True, "differs from fresh generation")
+
+        def mutate_management_cmd(tree: pathlib.Path) -> None:
+            p = tree / "cmd" / "deck" / "service_commands.go"
+            text = p.read_text(encoding="utf-8") + '\n// synthetic check: if args[0] == "service" && args[1] == "reload" {}\n'
+            p.write_text(text, encoding="utf-8")
+
+        assert_case("new management command fails generator", mutate_management_cmd, True, "management commands mismatch")
 
         def mutate_obsolete_page(tree: pathlib.Path) -> None:
             p = tree / "docs" / "user" / "obsolete-ref.md"
@@ -129,6 +168,36 @@ def main() -> int:
             )
 
         assert_case("full GitHub design-document link fails", mutate_github_design_link, True, "external link does not target design docs")
+
+        def mutate_autolink_design_url(tree: pathlib.Path) -> None:
+            p = tree / "docs" / "user" / "events.md"
+            p.write_text(
+                p.read_text(encoding="utf-8")
+                + "\nSee <https://github.com/wyrd-company/deck/blob/main/docs/specifications/events.yml>.\n",
+                encoding="utf-8",
+            )
+
+        assert_case("autolink design-document URL fails", mutate_autolink_design_url, True, "external link does not target design docs")
+
+        def mutate_ref_design_link(tree: pathlib.Path) -> None:
+            p = tree / "docs" / "user" / "events.md"
+            p.write_text(
+                p.read_text(encoding="utf-8")
+                + "\nSee [spec][s].\n\n[s]: ../specifications/events.yml\n",
+                encoding="utf-8",
+            )
+
+        assert_case("reference-style design-document link fails", mutate_ref_design_link, True, "escapes docs/user/")
+
+        def mutate_ref_broken_link(tree: pathlib.Path) -> None:
+            p = tree / "docs" / "user" / "events.md"
+            p.write_text(
+                p.read_text(encoding="utf-8")
+                + "\nSee [broken][b].\n\n[b]: nonexistent.md\n",
+                encoding="utf-8",
+            )
+
+        assert_case("broken reference-style relative link fails", mutate_ref_broken_link, True, "missing docs/user/nonexistent.md")
 
         def mutate_relative_design_link(tree: pathlib.Path) -> None:
             p = tree / "docs" / "user" / "events.md"
