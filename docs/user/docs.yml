@@ -2,6 +2,9 @@
 schemaVersion: 1
 assets:
   - assets/demo.gif
+  - assets/posting.gif
+  - assets/reading.gif
+  - assets/command-line-help.png
   - assets/icon-light.svg
   - assets/icon-dark.svg
   - assets/favicon.svg

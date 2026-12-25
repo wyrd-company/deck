@@ -7,6 +7,10 @@ product: deck
 
 Use `deck post` to start a Discord thread in a forum, media, text, or announcement channel, and `deck reply` to send a message into an existing thread. Both commands associate the thread with your current local session and report unread activity afterwards.
 
+![An offline terminal recording of deck channels, deck post with a mention and poll, and deck reply](assets/posting.gif)
+
+In the synthetic offline recording above, `deck channels` lists the granted `questions` forum channel, `deck post` starts a thread mentioning `@reviewer`, a second `deck post` creates a poll with two answers, and `deck reply` posts a follow-up message in the thread while reporting `unread: none` on stderr.
+
 ## Start a thread and reply
 
 List channels your client key is granted to use with `deck channels`. If `channels.default` is configured in `client.yml`, `deck post` uses it when you omit the channel argument:

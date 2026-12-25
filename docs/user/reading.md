@@ -7,6 +7,10 @@ product: deck
 
 Use `deck inbox`, `deck read`, `deck listen`, and `deck history` to track unread activity across your session's threads, wait for new replies, and inspect older messages from Discord.
 
+![An offline terminal recording of deck inbox, deck read with and without --keep-unread, and deck history](assets/reading.gif)
+
+In the synthetic offline recording above, `deck inbox` lists one unread reply, `deck read --keep-unread` prints the reply without advancing the cursor, `deck read` prints it and advances the cursor, `deck inbox --all` confirms zero unread activity remains, and `deck history` reads both messages from the thread without changing cursors.
+
 ## Check unread activity
 
 Every session command prints `unread:` on stderr in text mode (for example `unread: 2 in 1 threads (deck read)` or `unread: none`) or includes an `unread` object (`unread.total`, `unread.threads`, or `unread.error`) when `--json` is passed. If the unread check fails, the command's primary result and exit status remain unaffected.

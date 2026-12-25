@@ -9,6 +9,8 @@ product: deck
 
 One executable, `deck`, provides both the Discord client commands and the service management commands. This reference is generated from the CLI command definitions and live `--help` output.
 
+![Terminal screenshot of deck --help showing global options, commands, and exit statuses](assets/command-line-help.png)
+
 ```text
 usage: deck COMMAND [options]
 
