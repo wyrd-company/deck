@@ -16,6 +16,9 @@ status=0
 uv run --quiet --no-project --with pyyaml==6.0.3 --with jsonschema==4.26.0 \
   python3 -I "$docs/check.py" || status=1
 
+uv run --quiet --no-project --with pyyaml==6.0.3 --with jsonschema==4.26.0 \
+  python3 -I "$docs/../scripts/check-user-docs.py" || status=1
+
 buf="go run github.com/bufbuild/buf/cmd/buf@v1.75.0"
 if (cd "$docs/specifications/grpc-api" && $buf build . && $buf lint .); then
   echo "ok   grpc-api proto builds and passes buf lint"
