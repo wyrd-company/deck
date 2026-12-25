@@ -5,5 +5,5 @@ import "embed"
 
 // ConfigurationSchemas holds the original schemas, without a copied runtime version.
 //
-//go:embed docs/specifications/assets/configuration/*.schema.json
+//go:embed docs/specifications/configuration.*.schema.json
 var ConfigurationSchemas embed.FS

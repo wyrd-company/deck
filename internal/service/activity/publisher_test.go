@@ -145,7 +145,7 @@ func TestJWTConnectionAndReconnectHooks(t *testing.T) {
 }
 
 func TestActivitySchema(t *testing.T) {
-	raw, err := os.ReadFile("../../../docs/specifications/assets/events/activity.schema.json")
+	raw, err := os.ReadFile("../../../docs/specifications/events.activity.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}

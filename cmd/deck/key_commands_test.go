@@ -106,7 +106,7 @@ func TestKeyCommands(t *testing.T) {
 }
 func keyConfig(t *testing.T, kind, address string) string {
 	t.Helper()
-	raw, err := os.ReadFile("../../docs/specifications/assets/configuration/examples/" + kind + ".yml")
+	raw, err := os.ReadFile("../../docs/user/examples/" + kind + ".yml")
 	if err != nil {
 		t.Fatal(err)
 	}

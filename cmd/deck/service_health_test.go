@@ -15,7 +15,7 @@ import (
 
 func healthConfig(t *testing.T, address string) string {
 	t.Helper()
-	raw, err := os.ReadFile("../../docs/specifications/assets/configuration/examples/service.yml")
+	raw, err := os.ReadFile("../../docs/user/examples/service.yml")
 	if err != nil {
 		t.Fatal(err)
 	}

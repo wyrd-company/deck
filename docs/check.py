@@ -13,6 +13,7 @@ import jsonschema
 import yaml
 
 DOCS = pathlib.Path(__file__).resolve().parent
+REPO = DOCS.parent
 ONTOLOGY = "https://refinery.systems/ontology/"
 FOLDERS = {
     "assumptions": "assumption",
@@ -25,11 +26,13 @@ FOLDERS = {
     "technical-designs": "technical-design",
     "terms": "term",
 }
-ASSETS = DOCS / "specifications" / "assets"
+SPECIFICATIONS = DOCS / "specifications"
+USER_EXAMPLES = DOCS / "user" / "examples"
+INVALID_CONFIG_FIXTURES = REPO / "internal" / "config" / "testdata" / "invalid"
 SCHEMAS = {
-    "configuration/client.schema.json": ("configuration/examples/client.yml", "configuration/invalid/client-*.yml"),
-    "configuration/service.schema.json": ("configuration/examples/service.yml", "configuration/invalid/service-*.yml"),
-    "events/activity.schema.json": ("events/examples/*.json", None),
+    "configuration.client.schema.json": (USER_EXAMPLES, "client.yml", INVALID_CONFIG_FIXTURES, "client-*.yml"),
+    "configuration.service.schema.json": (USER_EXAMPLES, "service.yml", INVALID_CONFIG_FIXTURES, "service-*.yml"),
+    "events.activity.schema.json": (USER_EXAMPLES, "*.json", None, None),
 }
 SHARED_DEFS = ["name", "snowflake", "duration", "absolute_path", "authorized_key", "kv_reference", "vault"]
 
@@ -53,6 +56,8 @@ def documents():
     found = {}
     for folder, kind in FOLDERS.items():
         for path in sorted((DOCS / folder).glob("*.yml")):
+            if "." in path.stem:
+                continue
             found[path.stem] = (path, kind)
     return found
 
@@ -105,8 +110,8 @@ def main():
         if kind == "risk":
             check(f"{rel} slug matches its file", document.get("slug") == slug, str(document.get("slug")))
 
-    for schema_name, (valid_glob, invalid_glob) in SCHEMAS.items():
-        schema_path = ASSETS / schema_name
+    for schema_name, (valid_dir, valid_glob, invalid_dir, invalid_glob) in SCHEMAS.items():
+        schema_path = SPECIFICATIONS / schema_name
         schema = load(schema_path)
         try:
             jsonschema.Draft202012Validator.check_schema(schema)
@@ -115,19 +120,19 @@ def main():
             check(f"{schema_name} is a valid 2020-12 schema", False, error.message)
             continue
         validator = jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker())
-        valid = sorted(ASSETS.glob(valid_glob))
+        valid = sorted(valid_dir.glob(valid_glob))
         check(f"{schema_name} has examples", len(valid) > 0)
         for path in valid:
             errors = [f"{'/'.join(map(str, e.absolute_path))}: {e.message}" for e in validator.iter_errors(load(path))]
-            check(f"{path.relative_to(ASSETS)} validates", not errors, "; ".join(errors))
-        if invalid_glob:
-            invalid = sorted(ASSETS.glob(invalid_glob))
+            check(f"{path.relative_to(REPO)} validates", not errors, "; ".join(errors))
+        if invalid_dir is not None and invalid_glob:
+            invalid = sorted(invalid_dir.glob(invalid_glob))
             check(f"{schema_name} has invalid documents", len(invalid) > 0)
             for path in invalid:
-                check(f"{path.relative_to(ASSETS)} is rejected", not validator.is_valid(load(path)))
+                check(f"{path.relative_to(REPO)} is rejected", not validator.is_valid(load(path)))
 
-    client = load(ASSETS / "configuration/client.schema.json")["$defs"]
-    service = load(ASSETS / "configuration/service.schema.json")["$defs"]
+    client = load(SPECIFICATIONS / "configuration.client.schema.json")["$defs"]
+    service = load(SPECIFICATIONS / "configuration.service.schema.json")["$defs"]
     for name in SHARED_DEFS:
         check(f"$defs/{name} is identical in both configuration schemas", client.get(name) == service.get(name) and name in client)
 

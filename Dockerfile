@@ -8,8 +8,8 @@ RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
 COPY schemas.go events.go ./
-COPY docs/specifications/assets/configuration/*.schema.json ./docs/specifications/assets/configuration/
-COPY docs/specifications/assets/events/*.schema.json ./docs/specifications/assets/events/
+COPY docs/specifications/configuration.*.schema.json ./docs/specifications/
+COPY docs/specifications/events.activity.schema.json ./docs/specifications/
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
     -ldflags="-s -w -X main.Version=${VERSION}" -o /out/deck ./cmd/deck
 

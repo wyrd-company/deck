@@ -51,7 +51,7 @@ func (e *Errors) add(path, reason string) {
 var schemas = sync.OnceValues(func() (map[string]*jsonschema.Schema, error) {
 	result := map[string]*jsonschema.Schema{}
 	for _, name := range []string{"client", "service"} {
-		raw, err := deck.ConfigurationSchemas.ReadFile("docs/specifications/assets/configuration/" + name + ".schema.json")
+		raw, err := deck.ConfigurationSchemas.ReadFile("docs/specifications/configuration." + name + ".schema.json")
 		if err != nil {
 			return nil, err
 		}

@@ -45,7 +45,7 @@ func TestValidateCommands(t *testing.T) {
 			if kind == "service" {
 				name = "service"
 			}
-			path := "../../docs/specifications/assets/configuration/examples/" + name + ".yml"
+			path := "../../docs/user/examples/" + name + ".yml"
 			for _, args := range [][]string{{kind, "validate", "--config", path}, {"--config", path, kind, "validate"}} {
 				var stdout, stderr bytes.Buffer
 				if code := run(args, &stdout, &stderr); code != 0 || stdout.String() != "ok "+path+"\n" || stderr.Len() != 0 {
@@ -70,7 +70,7 @@ func TestInvalidConfigCommand(t *testing.T) {
 			if kind == "service" {
 				name = "service"
 			}
-			raw, err := os.ReadFile("../../docs/specifications/assets/configuration/examples/" + name + ".yml")
+			raw, err := os.ReadFile("../../docs/user/examples/" + name + ".yml")
 			if err != nil {
 				t.Fatal(err)
 			}

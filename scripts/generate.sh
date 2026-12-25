@@ -15,4 +15,4 @@ print(json.dumps({"version": "v2", "plugins": [
 ]}))
 PY
 )
-go run github.com/bufbuild/buf/cmd/buf@v1.75.0 generate docs/specifications/assets/grpc-api --template "$template"
+go run github.com/bufbuild/buf/cmd/buf@v1.75.0 generate docs/specifications/grpc-api --template "$template"

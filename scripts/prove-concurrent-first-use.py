@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory(prefix='deck-first-use-') as tmp:
     tmp = Path(tmp)
     binary = tmp / 'deck'
     subprocess.run(['go', 'build', '-o', str(binary), './cmd/deck'], cwd=root, check=True)
-    example = (root / 'docs/specifications/assets/configuration/examples/client.yml').read_text()
+    example = (root / 'docs/user/examples/client.yml').read_text()
     host_key = next(line.split('host_key: ', 1)[1] for line in example.splitlines() if 'host_key: ' in line)
     expected = (root / 'internal/skill/SKILL.md').read_text()
     for trial in range(30):

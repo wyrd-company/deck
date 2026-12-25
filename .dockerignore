@@ -5,5 +5,5 @@
 !events.go
 !cmd/**
 !internal/**
-!docs/specifications/assets/configuration/*.schema.json
-!docs/specifications/assets/events/*.schema.json
+!docs/specifications/configuration.*.schema.json
+!docs/specifications/events.activity.schema.json

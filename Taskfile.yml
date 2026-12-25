@@ -176,8 +176,8 @@ tasks:
   config:check:
     desc: Validate both annotated example configs without network access
     cmds:
-      - go run ./cmd/deck config validate --config docs/specifications/assets/configuration/examples/client.yml
-      - go run ./cmd/deck service validate --config docs/specifications/assets/configuration/examples/service.yml
+      - go run ./cmd/deck config validate --config docs/user/examples/client.yml
+      - go run ./cmd/deck service validate --config docs/user/examples/service.yml
   guards:check:
     desc: Prove validation, Vault and check-task guards with restored mutations
     cmds:

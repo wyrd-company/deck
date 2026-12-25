@@ -108,7 +108,7 @@ func TestServiceStartSignalHelper(t *testing.T) {
 	if err := os.WriteFile(credential, []byte("generated-test-credential"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile("../../docs/specifications/assets/configuration/examples/service.yml")
+	raw, err := os.ReadFile("../../docs/user/examples/service.yml")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,11 +12,12 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-const fixtures = "../../docs/specifications/assets/configuration/"
+const examplesDir = "../../docs/user/examples/"
+const invalidFixturesDir = "testdata/invalid/"
 
 func example(t *testing.T, name string) []byte {
 	t.Helper()
-	raw, err := os.ReadFile(fixtures + "examples/" + name + ".yml")
+	raw, err := os.ReadFile(examplesDir + name + ".yml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +38,7 @@ func TestContractFixtures(t *testing.T) {
 	if s.HostKey.Mount != "kv" || s.Bots[0].Token.Mount != "kv" || s.NATS.Creds.Mount != "kv" || s.NATS.Name != "deck" || s.NATS.Timeout != 10*time.Second || !s.NATS.Threads.Manage || s.NATS.Threads.MaxAge != 0 {
 		t.Fatalf("service defaults: %+v", s)
 	}
-	paths, err := filepath.Glob(fixtures + "invalid/*.yml")
+	paths, err := filepath.Glob(invalidFixturesDir + "*.yml")
 	if err != nil || len(paths) == 0 {
 		t.Fatal("missing invalid fixtures")
 	}
@@ -366,7 +367,7 @@ func TestVaultLoopbackForms(t *testing.T) {
 			if err := ValidateVaultAddress(address); err != nil {
 				t.Fatalf("loopback rejected: %v", err)
 			}
-			raw, err := os.ReadFile("../../docs/specifications/assets/configuration/examples/client.yml")
+			raw, err := os.ReadFile("../../docs/user/examples/client.yml")
 			if err != nil {
 				t.Fatal(err)
 			}

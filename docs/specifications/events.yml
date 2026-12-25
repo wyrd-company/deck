@@ -37,8 +37,8 @@ description: >-
 
   The payload is a `deck.v1.Activity` from the gRPC API, encoded by protojson
   with proto field names: UTF-8 JSON defined by
-  `assets/events/activity.schema.json`, with one example of each kind under
-  `assets/events/examples/`. Exactly one of `message`, `component` and
+  `events.activity.schema.json`, with one example of each kind under
+  `docs/user/examples/`. Exactly one of `message`, `component` and
   `poll_vote` is present. protojson omits every field that holds its zero
   value (an absent `type` is 0, an absent `bot` flag is false), writes uint64
   values such as snowflakes and sizes as decimal strings, writes timestamps as
@@ -87,8 +87,8 @@ description: >-
   Delivery to subscribers is JetStream's: at least once for a durable consumer
   that acknowledges.
 validation-criteria: >-
-  `check-jsonschema --check-metaschema` accepts the schema, and every file in
-  `assets/events/examples/` validates against it. A contract test marshals an
+  `check-jsonschema --check-metaschema` accepts the schema, and every JSON file in
+  `docs/user/examples/` validates against it. A contract test marshals an
   Activity of each kind as the service publishes it and validates the bytes
   against the schema. An events test against an embedded JetStream server
   shows the subject, every header, de-duplication of a repeated activity, and

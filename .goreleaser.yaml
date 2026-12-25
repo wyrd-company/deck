@@ -19,9 +19,9 @@ archives:
     files:
       - LICENSE
       - README.md
-      - src: docs/specifications/assets/configuration/examples/client.yml
+      - src: docs/user/examples/client.yml
         dst: client.example.yml
-      - src: docs/specifications/assets/configuration/examples/service.yml
+      - src: docs/user/examples/service.yml
         dst: service.example.yml
 nfpms:
   - id: packages
@@ -41,7 +41,7 @@ nfpms:
     contents:
       - src: LICENSE
         dst: /usr/share/licenses/wyrd-deck/LICENSE
-      - src: docs/specifications/assets/configuration/examples/client.yml
+      - src: docs/user/examples/client.yml
         dst: /usr/share/doc/wyrd-deck/client.example.yml
 checksum:
   name_template: checksums.txt

@@ -10,11 +10,11 @@ format: json-schema
 description: >-
   deck has two configuration documents, one for the client and one for the
   service. Each is one YAML file of at most 1 MiB, defined by a JSON Schema:
-  `assets/configuration/client.schema.json` and
-  `assets/configuration/service.schema.json`. Keys are snake_case. Annotated
-  examples that validate are `assets/configuration/examples/client.yml` and
-  `assets/configuration/examples/service.yml`; documents under
-  `assets/configuration/invalid/` each break one rule and fail.
+  `configuration.client.schema.json` and `configuration.service.schema.json`.
+  Keys are snake_case. Annotated examples that validate are
+  `docs/user/examples/client.yml` and `docs/user/examples/service.yml`;
+  documents under `internal/config/testdata/invalid/` each break one rule and
+  fail.
 
 
   All configuration comes from these files, each named `config.yml`. The
@@ -100,8 +100,8 @@ description: >-
   next starts.
 validation-criteria: >-
   `check-jsonschema --check-metaschema` accepts both schemas; the examples
-  validate and each document under `invalid/` fails, for the reason its
-  comment gives. The Go loaders accept the examples, reject every invalid
+  validate and each document under `internal/config/testdata/invalid/` fails,
+  for the reason its comment gives. The Go loaders accept the examples, reject every invalid
   document, and are tested against the same files, so the schemas and the
   loaders cannot drift; a test shows a failure for each rule beyond the
   schema with its field path. A test runs the client with `BAO_ADDR`,

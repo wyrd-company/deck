@@ -12,7 +12,7 @@ relationships:
 format: protobuf
 description: >-
   The service serves one gRPC service, `deck.v1.DeckService`, defined by
-  `assets/grpc-api/deck/v1/deck.proto`. That file is the source the Go code
+  `grpc-api/deck/v1/deck.proto`. That file is the source the Go code
   is generated from; nothing else defines the API. It runs over the `deck`
   SSH subsystem as the transport technical design describes, and every call
   acts with the grants of the client key that signed the SSH connection. No
@@ -153,7 +153,7 @@ description: >-
   a token, a request URL or a Discord response body other than Discord's
   validation field paths and the name of a missing permission.
 validation-criteria: >-
-  `buf build` and `buf lint` (the STANDARD rules) pass on `assets/grpc-api`,
+  `buf build` and `buf lint` (the STANDARD rules) pass on `grpc-api`,
   and the generated Go code in the repository matches what the proto
   generates, checked by `task check`. Service tests drive every call over a
   real SSH connection against a fake Discord REST API and an embedded
@@ -179,7 +179,7 @@ validation-criteria: >-
   granted only another bot refused for a touched thread with
   PERMISSION_DENIED. A contract test marshals Activity values of each kind
   with protojson and proto field names and validates them against
-  `assets/events/activity.schema.json`. For the rotation trace, session S
+  `events.activity.schema.json`. For the rotation trace, session S
   records send (fingerprint A, nonce n), whose message M lies after its
   cursor. Rotate the public key from A to B under the same name K, retaining
   the grants, store and session. CountUnread counts M and returns its own
