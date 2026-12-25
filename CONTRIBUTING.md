@@ -131,10 +131,7 @@ A missing retained manifest fails; do not rebuild a handoff from mutable assets.
 
 ## Documentation and media
 
-Start with [the concept](docs/concepts/deck.yml); [the docs guide](docs/AGENTS.md)
-maps the contracts and technical designs. Run `task docs:check` after editing
-documentation. The scripts and fixtures are in [docs/demo](docs/demo/README.md)
-and [docs/brand](docs/brand/README.md).
+Start with [the concept](docs/concepts/deck.yml); [the docs guide](docs/AGENTS.md) maps the contracts and technical designs. Run `task docs:generate` after changing CLI flags, schemas, or `deck.proto` to refresh generated reference pages and public definition copies under `docs/user/`. Run `task docs:check` after editing documentation (which also runs `task docs:user:check`), and `task docs:guards:check` to prove the drift, link, example, and asset-use guards. The scripts and fixtures are in [docs/demo](docs/demo/README.md) and [docs/brand](docs/brand/README.md).
 
 `task demo` records the real CLI with synthetic data from
 [`docs/demo/demo.tape`](docs/demo/demo.tape), using the VHS 0.12.1 container

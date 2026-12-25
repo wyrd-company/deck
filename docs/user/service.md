@@ -1,103 +1,61 @@
 ---
-title: Running the service
+title: Run and operate the deck service
 product: deck
-order: 7
 ---
+
+# Run and operate the deck service
+
+Deploy, monitor, and maintain the `deck` service that connects your Discord bots, OpenBao or Vault secrets, NATS JetStream, and authenticated SSH clients.
 
 ## Set up your own service
 
-For an operator running both the service and a client, use this order:
+Follow this order when standing up both the service and its first client:
 
-1. Provision the [Discord bot and NATS connection](#discord-and-nats-prerequisites).
-   Store the bot token and NATS credentials in KV v2, and give the service's
-   Vault identity read access to those paths.
-2. [Create and store the SSH host key](authentication.md), then configure the
-   service's Vault connection, secret references, NATS settings and bots using
-   the [service example](configuration.md#service). Replace sample addresses,
-   secret references, bot names and IDs. Save it as `/etc/deck/config.yml`, or
-   pass your chosen path to each service command. Leave the sample public-key
-   entries until step 5 so the key-printing command can validate the config;
-   start only after replacing them.
-3. Run `deck service host-key --config /etc/deck/config.yml` using that service
-   configuration and Vault access. Put the printed public line in the client's
-   `service.host_key`; the service need not be running for this command.
-4. [Create the client's Transit identity](authentication.md), configure its
-   [Vault access and client settings](configuration.md#client), and run
-   `deck config key --config ./client.yml` to print its public line.
-5. Replace the sample entries under the service's `keys` with that public line
-   and its bot/server/parent-channel grants. [Validate](configuration.md#service)
-   and start the service with the commands below, or use the [container](#container).
-6. Follow the [first-message walkthrough](overview.md#send-your-first-message)
-   from `deck channels` onward. Check [health](#health) if it cannot connect.
+1. Provision the [Discord bot and NATS connection](#discord-and-nats-prerequisites). Store the bot token and NATS `.creds` file in OpenBao or Vault KV v2 and grant the service's Vault identity read access to those paths.
+2. Create and store the SSH host private key as described in [Authenticate clients and the service](authentication.md#set-up-and-pin-the-service-ssh-host-key), then copy the [annotated service example](examples/service.yml) to `/etc/deck/config.yml` (or another path passed via `--config`). Replace the sample Vault address, secret references, NATS servers, bot names, and IDs. Keep the sample `keys` entries temporarily until step 5 so `deck service host-key` can validate the config; do not start the service with sample keys.
+3. Run `deck service host-key --config /etc/deck/config.yml` and place the printed public-key line in each client's `service.host_key`. The service does not need to be running for this step.
+4. Create the client's Transit identity ([Authenticate clients and the service](authentication.md#set-up-a-client-transit-key)), configure `client.yml`, and run `deck config key --config ./client.yml` to print its public-key line.
+5. Replace the sample entries under `keys` in `service.yml` with your client's public-key line and bot/server/parent-channel grants, then validate and start the service (directly or via the [container](#container)).
+6. Confirm end-to-end connectivity with `deck channels` in [Send your first message](getting-started.md#confirm-your-granted-channels), or check [Health](#health) if clients cannot connect.
 
-Validate the completed service configuration, then start it in the foreground:
+Validate the completed configuration and start the service in the foreground:
 
 ```sh
 deck service validate --config /etc/deck/config.yml
 deck service start --config /etc/deck/config.yml
 ```
 
-The default service configuration is `/etc/deck/config.yml`. The service reads
-its NATS credentials, bot tokens and SSH host key from the configured OpenBao
-or Vault references. It connects to NATS and creates or checks the activity
-stream and thread bucket before accepting SSH connections on `listen.ssh`.
-See [Configuration](configuration.md) and [Authentication](authentication.md)
-for credentials, host-key pinning and client grants.
-
-Once NATS and the stream are ready, the service opens every bot's gateway
-session, then listens for SSH on `listen.ssh` and for health checks on
-`listen.health`. It writes JSON log lines to stderr: start and stop, gateway
-and NATS state changes, refused calls with the key name and gRPC code, and
-publish failures. Logs never hold a token, a message's content or a Discord
-response body. A start that fails logs the step and the configuration field
-involved and exits 1; an invalid configuration exits 2.
+`deck service start` reads NATS credentials, bot tokens, and the SSH host key from OpenBao or Vault, connects to NATS, prepares the activity stream and thread bucket, opens every bot's Discord gateway session, and opens the SSH (`listen.ssh`) and health (`listen.health`) listeners. It logs structured JSON lines to stderr without ever logging tokens, message content, or Discord response bodies. Startup failures log the failing step and configuration field and exit `1`; invalid configuration exits `2`. See [Service startup, transport, and recovery](service-architecture.md) for the complete lifecycle.
 
 ## Discord and NATS prerequisites
 
-Create a bot in Discord's Developer Portal, enable the privileged **Message
-Content Intent**, and install it in each server with the `bot` scope. deck
-requests guild, guild-message, message-content and guild-poll gateway intents.
-Copy its token into a KV v2 field accessible only to the service's Vault identity.
-The CLI needs its Transit signing permissions; it needs no bot-token access.
+Create a bot in Discord's Developer Portal, enable the privileged **Message Content Intent**, and invite the bot to each server with the `bot` scope. `deck` requests guild, guild-message, message-content, and guild-poll gateway intents. Store the bot token in KV v2 readable only by the service's Vault identity.
 
-In every granted parent channel, give the bot View Channel, Send Messages, Send
-Messages in Threads, Create Public Threads, Create Polls, Embed Links, Attach
-Files and Read Message History. For a role that is not mentionable, Mention
-Everyone is also needed to notify it. Select forum tags from Discord when the
-channel requires them. A missing permission fails the send; inspect the named
-permission and the channel overrides.
+In every granted parent channel, grant the bot **View Channel**, **Send Messages**, **Send Messages in Threads**, **Create Public Threads**, **Create Polls**, **Embed Links**, **Attach Files**, and **Read Message History**. For roles that are not mentionable, also grant **Mention Everyone** so role mentions notify. Select forum tags when a forum channel requires them. Missing permissions fail sends with `FAILED_PRECONDITION` (CLI exit `3`) naming the permission.
 
-Use one service instance per configuration. Connect it to NATS with JetStream
-enabled and JWT credentials stored as a complete `.creds` value in KV v2. Its
-NATS identity needs publish access to `<prefix>.>`, publish/subscribe access to
-`$KV.<bucket>.>`, publish access to `$JS.FC.>` and the JetStream API
-`$JS.API.>`, and subscribe access to its request inboxes. Limit these permissions
-to the chosen stream, consumers and registry where your NATS policy supports it.
-Stream and bucket create/update permissions are needed when their `manage` flags
-are true. An event-only subscriber needs access to its subject and consumer API,
-without access to the registry bucket.
+Run one service instance per configuration against a JetStream-enabled NATS server with JWT `.creds` stored in KV v2. Grant the service's NATS identity:
 
-On NATS Server 2.15, the default limit is 1,000 consumers per stream. The activity index and event subscribers share that limit. For a stream that needs more consumers, set `default_max_consumers` in the NATS server configuration, or set `max_consumers` on the stream and run the service with `nats.stream.manage: false`.
+- Publish on `<prefix>.>`
+- Publish and subscribe on `$KV.<bucket>.>`
+- Publish on `$JS.FC.>` and JetStream API `$JS.API.>` (including stream/bucket create and update when `manage: true`)
+- Subscribe on its request inboxes
 
-Store secrets from protected files, rather than putting their values on a shell
-command line. For the paths in the annotated service example, an operator with
-an authenticated `bao` CLI and an existing `kv` KV v2 mount can write:
+Restrict those permissions to the configured stream, consumers, and bucket where your NATS policy supports it. Event-only subscribers need access only to `<prefix>.>` and their consumer API, not the registry bucket.
+
+On NATS Server 2.15, the default limit is 1,000 consumers per stream, shared by the service's activity index and event subscribers. When you need more consumers, raise `default_max_consumers` in the NATS server configuration, or set `max_consumers` on the stream and run `deck` with `nats.stream.manage: false`.
+
+Write secrets to KV v2 from protected files rather than command-line literals (for the paths in the [annotated service example](examples/service.yml) with an existing `kv` KV v2 mount):
 
 ```sh
 bao kv put -mount=kv deck/bots/helper token=@/secure/discord-token
 bao kv put -mount=kv deck/nats creds=@/secure/deck.creds
 ```
 
-Create and store the host key as described in [authentication](authentication.md),
-then set the service's `keys` to the client public lines and grants. The example
-keys and IDs must be replaced. Restart to apply configuration and secret changes.
+Restart the service after any configuration or secret rotation.
 
 ## Container
 
-This example assumes an operator has placed the service file at
-`/srv/deck/config.yml` and provides an authenticating Vault socket at
-`/run/openbao/agent.sock` on the Docker host. Mount the containing socket directory
-so socket replacement stays visible:
+Assuming your service config is at `/srv/deck/config.yml` and an authenticating OpenBao Agent socket is at `/run/openbao/agent.sock` on the host, bind-mount the containing socket directory so socket replacement remains visible inside the container (replace `1.2.3` with a published release tag):
 
 ```sh
 docker run --detach --name deck --restart unless-stopped \
@@ -108,12 +66,9 @@ docker run --detach --name deck --restart unless-stopped \
   ghcr.io/wyrd-company/deck:1.2.3
 ```
 
-Choose an existing release tag in place of `1.2.3`. UID/GID 10001 must be able to
-read the file and connect to the socket. For direct HTTPS Vault access, mount
-its configured token or AppRole secret-ID file instead, plus any private CA.
-The configured NATS URLs must resolve inside the container; `localhost` refers
-to the container itself. Persistent service state lives in NATS, whose storage
-and backups belong to its operator.
+Ensure UID/GID `10001` can read the config and connect to the socket. For direct HTTPS Vault access, mount the token or AppRole secret-ID file and any private CA bundle at their configured paths instead. Configured NATS URLs must resolve inside the container (`localhost` refers to the container itself). Persistent state lives in NATS, whose storage and backups are owned by the NATS operator.
+
+Check health, logs, and stop the container:
 
 ```sh
 docker exec deck deck service health --config /etc/deck/config.yml
@@ -123,8 +78,7 @@ docker stop deck
 
 ### Compose
 
-The same container as a Compose service, with the same host paths, ports and
-stop timeout. Save it as `compose.yaml`:
+Save the equivalent Docker Compose service as `compose.yaml` (replace `1.2.3` with a published release tag):
 
 ```yaml
 services:
@@ -147,9 +101,7 @@ services:
         read_only: true
 ```
 
-The image's HEALTHCHECK applies; Compose needs no `healthcheck` entry. If NATS
-runs in the same Compose project, add it as another service and point the
-configured NATS URLs at its service name, such as `nats://nats:4222`.
+The image's built-in `HEALTHCHECK` applies automatically. If NATS runs in the same Compose project, point `nats.servers` at its service name (for example `nats://nats:4222`):
 
 ```sh
 docker compose up --detach
@@ -160,79 +112,37 @@ docker compose down
 
 ## Retention
 
-`nats.stream.max_age` keeps activity for seven days by default. Retained button
-uses and poll votes are available to read/listen; Discord history can recover
-messages after that window, but cannot recover those interactions. Clients
-report a retention gap when an unread cursor predates retained activity; use
-`deck history THREAD` to inspect older messages.
-
-`nats.threads.max_age` expires inactive key touches; omitted or zero keeps them
-indefinitely. This is service-managed expiry, not a bucket TTL. Losing the
-registry loses thread routes and notification eligibility. Back up the registry
-alongside the event stream. Client SQLite stores are separate: losing one loses
-that machine's session affinity, cursors and own-send records.
+- `nats.stream.max_age` retains activity for `168h` (seven days) by default. Retained component uses and poll votes are served to `read` and `listen`; after they expire, `deck history` can still read Discord messages but cannot recover expired component interactions or poll votes.
+- `nats.threads.max_age` expires inactive thread registry entries via an hourly sweep (unset by default, keeping entries indefinitely). Back up the thread registry bucket alongside the event stream; losing it drops thread routes and notification eligibility. Client SQLite stores live on client machines separately.
 
 ## Health
 
-`GET /healthz` on `listen.health` answers 200 while every bot's gateway session
-is ready, NATS is connected and the activity index has caught up with the
-stream; otherwise 503, with a JSON body naming each check. `GET /livez`
-answers 200 while the process runs. On the same machine, ask for it with:
+`GET /healthz` on `listen.health` returns HTTP `200` when every bot's gateway is ready, NATS is connected, and the activity index has caught up with the stream; otherwise it returns HTTP `503` with a JSON body naming each check. `GET /livez` returns HTTP `200` while the process runs. Query `/healthz` locally with:
 
 ```sh
 deck service health --config /etc/deck/config.yml
 ```
 
-It prints the body and exits 0 when healthy, 1 when unhealthy and 4 when the
-service cannot be reached. The container image runs it as its HEALTHCHECK.
+It prints the response body and exits `0` when healthy, `1` when unhealthy, `2` on invalid config, and `4` when unreachable within 2 seconds.
 
 ## Stopping
 
-Send SIGTERM or SIGINT to stop the service. It closes the SSH listener and ends
-open RPCs, closes the gateway sessions, gives sends in flight, waiting activity
-and registry writes a short budget each, and drains NATS, within 10 seconds. A
-canceled caller does not by itself cancel an accepted Discord send; process
-shutdown does. Use the same nonce when retrying a send whose outcome is
-unknown, as described in [Posting](posting.md).
-
-Messages sent while the service was stopped are read back from Discord when it
-starts. Button presses and poll votes in that time are lost.
+Send `SIGTERM` or `SIGINT` to shut down cleanly within 10 seconds. The service closes the SSH listener, drains open RPCs, closes Discord gateways, flushes pending activity and dirty registry writes within bounded budgets, and drains NATS before exiting `0`. Messages sent on Discord while the service is stopped are recovered on startup; component uses and poll votes during downtime cannot be recovered.
 
 ## Deleting, recreating or restoring the event stream
 
-With `nats.stream.manage: true`, the service creates a missing event stream
-only when it starts. Use one procedure to delete, recreate or restore the stream:
+With `nats.stream.manage: true`, the service creates a missing event stream only at startup. Use this stop-first procedure whenever you delete, recreate, or restore the stream:
 
 1. Stop the service.
-2. Delete the stream, and wait for the delete command to return.
-3. Recreate the stream, or restore it from a snapshot. With
-   `nats.stream.manage: false`, you must complete this step before starting the
-   service; it cannot start with a missing stream. After a restore, also
-   delete the `stream.generation` key from the thread bucket before starting
-   the service. For the default bucket, using an authenticated NATS CLI context:
+2. Delete the stream and wait for the delete command to return.
+3. Recreate the stream or restore it from a snapshot. With `nats.stream.manage: false`, the stream must exist before starting the service. After a snapshot restore (or any storage restore that preserves stream creation time while losing newer messages), delete the `stream.generation` key from the thread registry bucket before starting the service (replace `deck-threads` with your configured `nats.threads.bucket`, and do not delete the bucket or its thread records):
 
    ```sh
    nats kv del deck-threads stream.generation
    ```
 
-   Substitute `nats.threads.bucket` if configured differently; do not delete
-   the bucket or its thread records.
-4. Start the service. With `nats.stream.manage: true`, it creates the stream
-   if it is still missing.
+4. Start the service. With `nats.stream.manage: true`, startup creates the stream if it is still missing.
 
-After a restore, every retained activity is unread again rather than missed.
-Apply the same generation-key reset after restoring storage or losing the newest
-stream messages while preserving the stream's creation time. Restoring a
-snapshot while the service runs is unsupported.
+After a restore, retained activity appears unread again rather than being skipped. Restoring a snapshot while the service runs is unsupported. If the stream is deleted while the service runs, calls return `UNAVAILABLE`, `/healthz` reports the index as `missing`, and the service logs the remedy (restart once deletion finishes, or recreate the stream); it resumes automatically once the stream exists again. On a standalone NATS server, waiting for the delete command ensures storage release before restart; deletion timing on clustered NATS servers is unverified.
 
-If the stream is deleted while the service runs, the service stops answering
-calls (UNAVAILABLE), its healthcheck reports the stream as missing, and it logs
-the remedy: restart it once the deletion has finished, or create the stream.
-It recovers by itself once the stream exists. Until then it keeps retrying the
-activity it has received; after a restart it reads missed messages back from
-Discord, but button presses and poll votes that were still waiting are lost.
-
-On a single NATS server, the delete command returns after JetStream releases the stream's storage path. A service that restarts while someone else's deletion is still running can collide with it. The deletion timing on clustered NATS servers is unverified.
-
-The complete startup, retention and health contract is in the
-[service design](https://github.com/wyrd-company/deck/blob/main/docs/technical-designs/service.yml).
+See [Service startup, transport, and recovery](service-architecture.md) for the full architecture and [Configuration reference](configuration-reference.md) for every service field.

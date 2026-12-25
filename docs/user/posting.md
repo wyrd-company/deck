@@ -1,72 +1,62 @@
 ---
-title: Posting and replying
+title: Post and reply in Discord threads
 product: deck
-order: 4
 ---
 
-A post starts a Discord thread in a forum, media, text or announcement channel.
-A reply sends a message inside a thread. The service chooses the configured bot
-allowed by your key's grants; specify the bot when your grants cover several.
-A touched thread keeps the bot that first touched it.
+# Post and reply in Discord threads
 
-Use `deck channels` to find a channel your key can use. `channels.default` in the
-client configuration supplies the channel when you omit it.
+Use `deck post` to start a Discord thread in a forum, media, text, or announcement channel, and `deck reply` to send a message into an existing thread. Both commands associate the thread with your current local session and report unread activity afterwards.
+
+## Start a thread and reply
+
+List channels your client key is granted to use with `deck channels`. If `channels.default` is configured in `client.yml`, `deck post` uses it when you omit the channel argument:
 
 ```sh
 deck post --title 'Release timing' --text 'Can we release this afternoon?'
 deck reply 1571484634081529857 --text 'Thanks, I will prepare it.'
 ```
 
-A post creates a Discord thread and prints its identifier and URL. Replying also
-associates the thread with your current session. The ordered variable names in
-`session.variables` determine that session; `--session NAME=VALUE` overrides
-detection. With none set, deck uses a shared default session.
+`deck post` prints `posted <thread_id> in <bot>/<channel_id>` and the thread URL; `deck reply` prints `replied <message_id> in <thread_id>` and the message URL. Pass `--session <name>=<value>` to override `session.variables` detection, or `--reply-to <message_id>` on `deck reply` to make a Discord reply to a specific message.
 
-Use `--text-file -` to read text from stdin, `--file PATH` for attachments,
-`--embed PATH` for Discord embed JSON, and `--components PATH` for component JSON.
-Only one flag can read stdin. `--mention USER` and `--mention-role ROLE` accept
-configured aliases or Discord IDs and can repeat. A configured default persona
-can be overridden with `--persona NAME` or `--no-persona`.
+When your grants cover multiple bots, qualify a channel or untouched thread as `<bot>/<snowflake>` (or via a channel alias). A touched thread always uses the bot that first touched it.
 
-A persona sets the author of a leading embed, with the text as its description.
-Discord still attributes the message to the bot. Explicit mentions stay outside
-that embed. Everyone, here and automatic reply pings are disabled. Discord
-validates combinations of rich content as well as individual fields.
+## Attach content, mentions, polls, and personas
 
-Text must be valid UTF-8. The complete encoded request, including attachments,
-must fit within 64 MiB. Invalid input exits 2 and names the field to fix before
-recording or sending a message.
+Both `deck post` and `deck reply` accept content flags:
+
+- `--text <text>` or `--text-file <path>` (`-` reads stdin) for Discord markdown text (up to 2,000 characters, or 4,096 with a persona).
+- `--mention <user>` and `--mention-role <role>` (repeatable) using configured aliases or Discord snowflakes. Mentions stay outside persona embeds; `@everyone`, `@here`, and automatic reply pings are disabled.
+- `--file <path>` (repeatable, up to 10 files) to attach files under their base name (`-` reads stdin as `stdin`).
+- `--embed <path>` (repeatable) for Discord embed JSON objects (up to 10, or 9 with a persona).
+- `--components <path>` for an array of Discord top-level component objects.
+- `--persona <name>` or `--no-persona` to override `default_persona`. A persona renders as the author of a leading embed with your text as its description while Discord attributes the message to the bot.
+- `--tag <tag>` (repeatable, up to 5, on `deck post` only) for forum/media channels that accept or require tags (by tag name or snowflake).
+
+At most one content flag may read from stdin (`-`) per command. Text must be valid UTF-8 and the encoded request including attachments must fit within 64 MiB; invalid input exits `2` naming the field before recording or sending.
+
+### Send a poll
+
+Pass `--poll <question>` with 1 to 10 `--answer <text>` flags (optional `--poll-duration <duration>`, default `24h`, up to `768h`, and `--poll-multiselect`):
 
 ```sh
 deck post team --title 'Pick a time' --mention owner \
   --poll 'When?' --answer Today --answer Tomorrow --poll-duration 48h
 ```
 
-A forum or media post sends its poll as a second message because Discord drops
-polls from forum starters. For a poll-only post, the thread title supplies the
-starter's text. A poll failure does not undo its post; check the diagnostic or
-JSON `poll_error`. Text-channel posts send their content in the parent channel
-and create a thread on that message.
+In a forum or media channel, `deck` sends the poll as the thread's second message because Discord drops polls from forum starter messages (for a poll-only forum post, the thread title supplies the starter text). If sending the poll fails, the post itself stays created and `deck` prints `deck: poll: <reason>` on stderr (and `poll_error` with `--json`).
 
-Discord rejects a text-channel post that combines a poll and an attached file
-(`INVALID_POLL_ATTACHMENTS`); deck currently reports `Discord validation failed:
-poll` and exits 2. Post the poll first, then attach the file in a separate reply
-using the printed thread ID:
+In a text or announcement channel, Discord rejects combining a poll and an attached file in one message (`INVALID_POLL_ATTACHMENTS`; `deck` exits `2` with `Discord validation failed: poll`). Post the poll first, then attach the file in a separate reply using the printed `<thread_id>`:
 
 ```sh
 deck post team --title 'Pick a time' --poll 'When?' --answer Today --answer Tomorrow
 deck reply 1571484634081529857 --file agenda.txt
 ```
 
-For forum and media posts, a file can stay on the starter because the poll is
-sent as a separate message. Guidance for a more actionable refusal is tracked
-in [issue #17](https://github.com/wyrd-company/deck/issues/17).
+In forum and media channels, a file can stay on the starter post because the poll is sent as a separate message. Improved refusal guidance for text channels is tracked in [issue #17](https://github.com/wyrd-company/deck/issues/17).
 
-## Embeds, buttons and personas
+## Embeds and interactive components
 
-Embed files contain a Discord embed object or an array of objects. Component
-files contain an array of Discord action rows. For example, save these as
-`summary.json` and `buttons.json`:
+Embed files hold one Discord embed object or a JSON array of embed objects. Component files hold a JSON array of Discord top-level action rows (or Components V2 layout components, which require empty text, embeds, poll, and persona). Save sample files as `summary.json` and `buttons.json`:
 
 ```json
 {"title":"Release candidate","description":"The build is ready for a decision.","color":5636095}
@@ -76,40 +66,25 @@ files contain an array of Discord action rows. For example, save these as
 [{"type":1,"components":[{"type":2,"style":1,"label":"Approve","custom_id":"release:approve"}]}]
 ```
 
+Send them together with `--embed` and `--components`:
+
 ```sh
 deck post team --title 'Review the release' --text 'Please review.' \
   --embed summary.json --components buttons.json --no-persona
 ```
 
-A button's `custom_id` comes back in the component activity. deck acknowledges
-it to Discord; your consumer decides what it means. Select menus also use raw
-Discord component JSON. To send as a configured persona, pass `--persona NAME`.
-A forum requiring tags needs one or more `--tag TAG` flags (name or ID) on `post`.
+When someone clicks a button or selects a menu option, the service immediately acknowledges the interaction to Discord and publishes a `component` activity carrying `custom_id` (and any chosen `values`).
 
-## Unknown send outcomes
+## Handle unknown send outcomes
 
-If a send reports `outcome unknown` and exits 4, inspect Discord before repeating
-it. The error prints a command with the send's original `--nonce`. Run that only
-intentionally, with the original content, target and session. A repeated nonce is
-deduplicated while the original send is in flight or its event is retained.
-After retention expires, repeating it can duplicate the message. deck never
-repeats a send automatically. A lost forum response can leave a real post whose
-outcome the service cannot determine; repeating that send can create another post.
+If a send loses its connection, hits `service.timeout`, or loses Discord's answer to a forum post, `deck` prints `outcome unknown` with a repeat command carrying the original `--nonce` and exits `4`. `deck` never retries a send automatically.
 
-Copy the entire printed shell command, including any assignments before `deck`.
-Those preserve line breaks and other control characters in the original content.
-If a content flag read stdin, supply the same input again when repeating. A
-post's nonce cannot be reused to post to a different channel, including while
-its outcome is unknown. Keep the original bot qualification when repeating an
-uncompleted post. An unresolved post from an older local store without a saved
-channel must be checked in Discord before choosing a new nonce.
+1. Inspect the channel or thread in Discord first to see whether the message landed.
+2. Only if you intentionally want to retry, run the complete printed command—including any shell variable assignments before `deck`, which preserve line breaks and control characters—and supply the same stdin input if a flag read `-`.
+3. Keep the original channel and bot qualification; a post's nonce cannot be reused for a different channel.
 
-Each session command reports unread activity on stderr, or in `unread` with
-`--json`. Use [reading](reading.md) to handle replies. `deck skill` prints the
-embedded agent instructions. The [CLI specification](https://github.com/wyrd-company/deck/blob/main/docs/specifications/command-line-interface.yml)
-defines every flag and output field; `deck post --help` and `deck reply --help`
-are available without configuration.
+While the first send is in flight or its published event remains retained in JetStream (default `168h`), repeating the same client key and `--nonce` returns the original result without sending again. After retention expires, or for a lost forum post that never reached JetStream, repeating can create a duplicate message.
 
-The [API specification](https://github.com/wyrd-company/deck/blob/main/docs/specifications/grpc-api.yml) defines content limits,
-nonce behavior and response fields. [Configuration](https://github.com/wyrd-company/deck/blob/main/docs/specifications/configuration.yml)
-defines personas and bot grants.
+## Verify and continue
+
+Check the printed thread URL in Discord and confirm the `unread:` line on stderr (or `unread` in `--json` output). Continue with [Read replies and wait for activity](reading.md) to read answers, or look up every flag, content limit, and persona option in [Command-line reference](command-line.md), [gRPC API reference](grpc-api.md), and [Configuration reference](configuration-reference.md).

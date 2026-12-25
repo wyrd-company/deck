@@ -6,6 +6,16 @@ assets:
   - assets/icon-dark.svg
   - assets/favicon.svg
   - assets/social-preview.png
+  - definitions/configuration.client.schema.json
+  - definitions/configuration.service.schema.json
+  - definitions/events.activity.schema.json
+  - definitions/grpc-api/deck/v1/deck.proto
+  - examples/client.yml
+  - examples/service.yml
+  - examples/message.json
+  - examples/deck-post.json
+  - examples/component.json
+  - examples/poll-vote.json
 products:
   deck:
     name: deck
@@ -58,3 +68,24 @@ products:
         install:
           - method: docker
             command: docker pull ghcr.io/wyrd-company/deck:latest
+    nav:
+      - section: Users
+        groups:
+          - group: Tutorials
+            pages: [getting-started]
+          - group: How-to guides
+            pages: [install, configuration, authentication, posting, reading, service]
+          - group: Explanation
+            pages: [overview, sessions-and-cursors, service-architecture]
+          - group: References
+            pages: [command-line, configuration-reference]
+      - section: Developers
+        groups:
+          - group: Tutorials
+            pages: [event-relay-tutorial]
+          - group: How-to guides
+            pages: [events]
+          - group: Explanation
+            pages: [event-delivery-and-transport]
+          - group: References
+            pages: [activity-events, grpc-api]
