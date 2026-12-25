@@ -313,6 +313,51 @@ def parse_cli_source_constants() -> dict[str, int]:
     }
 
 
+def _extract_brace_block(src: str, open_idx: int) -> str:
+    """Return the substring inside a brace-balanced Go block starting at `{`."""
+    depth = 0
+    i = open_idx
+    n = len(src)
+    while i < n:
+        ch = src[i]
+        if ch == '"':
+            i += 1
+            while i < n:
+                if src[i] == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                if src[i] == '"':
+                    i += 1
+                    break
+                i += 1
+        elif ch == "`":
+            i += 1
+            while i < n and src[i] != "`":
+                i += 1
+            i += 1
+        elif ch == "'":
+            i += 1
+            while i < n:
+                if src[i] == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                if src[i] == "'":
+                    i += 1
+                    break
+                i += 1
+        elif ch == "{":
+            depth += 1
+            i += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return src[open_idx + 1 : i]
+            i += 1
+        else:
+            i += 1
+    return src[open_idx + 1 :]
+
+
 def discover_management_commands(top_help: str) -> set[str]:
     found: set[str] = set()
 
@@ -327,8 +372,8 @@ def discover_management_commands(top_help: str) -> set[str]:
         r'words\[1\]\s*!=\s*"([a-z0-9-]+)"\s*\|\|\s*\(words\[0\]\s*!=\s*"config"\s*&&\s*words\[0\]\s*!=\s*"service"\)'
     )
     group_guard_re = re.compile(r'(?:options\.)?(?:words|args)\[0\]\s*[!=]=\s*"(config|service)"')
-    switch_sub_re = re.compile(r"switch\s+(?:options\.)?(?:words|args)\[1\]\s*\{(.*?)\}", re.S)
-    case_re = re.compile(r'case\s+([^:]+):')
+    switch_head_re = re.compile(r"switch\s+(?:options\.)?(?:words|args)\[1\]\s*\{")
+    case_re = re.compile(r"case\s+([^:]+):")
 
     for go_file in sorted(cmd_dir.glob("*.go")):
         if go_file.name.endswith("_test.go"):
@@ -339,14 +384,16 @@ def discover_management_commands(top_help: str) -> set[str]:
         for subcmd in shared_validate_re.findall(src):
             found.add(f"config {subcmd}")
             found.add(f"service {subcmd}")
-        # Also catch `switch words[1] { case "reload": ... }` inside a config/service handler.
-        for m_sw in switch_sub_re.finditer(src):
+        # Also catch `switch words[1] { case "reload": ... }` inside a config/service handler,
+        # using brace-balanced extraction so nested `if { ... }` blocks inside a case do not truncate it.
+        for m_sw in switch_head_re.finditer(src):
             preceding = src[max(0, m_sw.start() - 300) : m_sw.start()]
             groups = group_guard_re.findall(preceding)
             if not groups:
                 continue
             target_group = groups[-1]
-            for case_expr in case_re.findall(m_sw.group(1)):
+            switch_body = _extract_brace_block(src, m_sw.end() - 1)
+            for case_expr in case_re.findall(switch_body):
                 for subcmd in re.findall(r'"([a-z0-9-]+)"', case_expr):
                     found.add(f"{target_group} {subcmd}")
 
@@ -666,18 +713,22 @@ def schema_constraints(root: dict, node: dict) -> str:
     return "; ".join(parts) if parts else "—"
 
 
-def format_schema_default(prop_node: dict, prop_resolved: dict) -> str:
-    if "default" in prop_node:
-        val = prop_node["default"]
-    elif "default" in prop_resolved:
-        val = prop_resolved["default"]
-    else:
-        return "—"
-    if isinstance(val, bool):
-        return f"`{'true' if val else 'false'}`"
-    if isinstance(val, str):
-        return f"`{val}`"
-    return f"`{json.dumps(val)}`"
+def format_schema_default(prop_node: dict, prop_resolved: dict, desc: str, path: str) -> str:
+    has_default = "default" in prop_node or "default" in prop_resolved
+    if has_default:
+        if re.search(r"\bdefaults?\b", desc, re.I):
+            raise RuntimeError(
+                f"schema property {path} declares a `default` keyword and also repeats a default in its description: {desc!r}"
+            )
+        val = prop_node["default"] if "default" in prop_node else prop_resolved["default"]
+        if isinstance(val, bool):
+            return f"`{'true' if val else 'false'}`"
+        if isinstance(val, str):
+            return f"`{val}`"
+        return f"`{json.dumps(val)}`"
+    if prop_resolved.get("type") != "object" and re.search(r"(?:\.\s+Default\b|;\s*defaults to\b)", desc):
+        return "See description"
+    return "—"
 
 
 def walk_schema_fields(
@@ -695,13 +746,13 @@ def walk_schema_fields(
         prop_resolved = resolve_ref(root, prop_node)
         is_req = "Yes" if prop_name in req else "No"
         type_str = schema_type_summary(root, prop_node)
-        default_str = format_schema_default(prop_node, prop_resolved)
         constraints = schema_constraints(root, prop_node)
         desc = prop_node.get("description") or prop_resolved.get("description")
         if not desc and prop_resolved.get("type") == "array" and isinstance(prop_resolved.get("items"), dict):
             item_node = prop_resolved["items"]
             desc = item_node.get("description") or resolve_ref(root, item_node).get("description")
         desc = desc or "—"
+        default_str = format_schema_default(prop_node, prop_resolved, desc, path)
         rows.append((f"`{path}`", type_str, is_req, default_str, constraints, md_escape(desc)))
 
         if prop_resolved.get("type") == "object" and "properties" in prop_resolved:
@@ -748,7 +799,6 @@ def verify_config_defaults_against_loader(client_schema: dict, service_schema: d
             raise RuntimeError(f"could not parse {label} default in internal/config/load.go")
         return m
 
-    m_client_fn = must(r"func ParseClient\b.*?^}", "ParseClient", src) if False else None
     m_client = re.search(r"func ParseClient\b(.*?)\nfunc ParseService\b", src, re.S)
     m_service = re.search(r"func ParseService\b(.*?)\nfunc vaultDefaults\b", src, re.S)
     m_vault = re.search(r"func vaultDefaults\b(.*?)\nfunc defaultAuth\b", src, re.S)
@@ -770,6 +820,7 @@ def verify_config_defaults_against_loader(client_schema: dict, service_schema: d
 
     c_st = must(r"ServiceEndpoint\{Timeout:\s*(\d+)\s*\*\s*time\.(Second|Minute|Hour)\}", "service.timeout", client_body)
     c_km = must(r'TransitKey\{Mount:\s*"([^"]+)"\}', "key.mount", client_body)
+    must(r'Store\{Path:\s*filepath\.Join\(filepath\.Dir\(filename\),\s*"deck\.db"\)\}', "store.path", client_body)
 
     client_loader_defaults = {
         "service.timeout": _go_duration(c_st.group(1), c_st.group(2)),
@@ -783,14 +834,18 @@ def verify_config_defaults_against_loader(client_schema: dict, service_schema: d
     s_nats_name = must(r'NATS\{Name:\s*"([^"]+)"', "nats.name", service_body).group(1)
     s_nats_to = must(r'Timeout:\s*(\d+)\s*\*\s*time\.(Second|Minute|Hour)', "nats.timeout", service_body)
     s_nats_pref = must(r'SubjectPrefix:\s*"([^"]+)"', "nats.subject_prefix", service_body).group(1)
-    s_stream_name = must(r'Stream\{Name:\s*"([^"]+)"', "nats.stream.name", service_body).group(1)
-    s_stream_age = must(r"MaxAge:\s*(\d+)\s*\*\s*time\.(Second|Minute|Hour)", "nats.stream.max_age", service_body)
-    s_stream_dup = must(r"DuplicateWindow:\s*(\d+)\s*\*\s*time\.(Second|Minute|Hour)", "nats.stream.duplicate_window", service_body)
-    s_stream_rep = int(must(r"Stream\{.*?Replicas:\s*(\d+)", "nats.stream.replicas", service_body).group(1))
-    s_stream_mgr = must(r"Stream\{.*?Manage:\s*(true|false)", "nats.stream.manage", service_body).group(1) == "true"
-    s_thr_bucket = must(r'Threads\{Bucket:\s*"([^"]+)"', "nats.threads.bucket", service_body).group(1)
-    s_thr_rep = int(must(r"Threads\{.*?Replicas:\s*(\d+)", "nats.threads.replicas", service_body).group(1))
-    s_thr_mgr = must(r"Threads\{.*?Manage:\s*(true|false)", "nats.threads.manage", service_body).group(1) == "true"
+    stream_lit = must(r"Stream\{([^}]*)\}", "nats.stream", service_body).group(1)
+    threads_lit = must(r"Threads\{([^}]*)\}", "nats.threads", service_body).group(1)
+    s_stream_name = must(r'Name:\s*"([^"]+)"', "nats.stream.name", stream_lit).group(1)
+    s_stream_age = must(r"MaxAge:\s*(\d+)\s*\*\s*time\.(Second|Minute|Hour)", "nats.stream.max_age", stream_lit)
+    s_stream_dup = must(r"DuplicateWindow:\s*(\d+)\s*\*\s*time\.(Second|Minute|Hour)", "nats.stream.duplicate_window", stream_lit)
+    s_stream_rep = int(must(r"Replicas:\s*(\d+)", "nats.stream.replicas", stream_lit).group(1))
+    s_stream_mgr = must(r"Manage:\s*(true|false)", "nats.stream.manage", stream_lit).group(1) == "true"
+    s_thr_bucket = must(r'Bucket:\s*"([^"]+)"', "nats.threads.bucket", threads_lit).group(1)
+    s_thr_rep = int(must(r"Replicas:\s*(\d+)", "nats.threads.replicas", threads_lit).group(1))
+    s_thr_mgr = must(r"Manage:\s*(true|false)", "nats.threads.manage", threads_lit).group(1) == "true"
+    must(r"r\.Mount\s*=\s*c\.Vault\.KVMount", "kv_reference.mount", service_body)
+    must(r"c\.Bots\[i\]\.Token\.Mount\s*=\s*c\.Vault\.KVMount", "bots[].token.mount", service_body)
 
     service_loader_defaults = {
         "listen.ssh": s_ssh,
@@ -861,7 +916,7 @@ def generate_configuration_reference_md() -> str:
         "| CLI `--config PATH` | Yes (highest precedence for file path) | Selects the YAML configuration file explicitly. |",
         "| Default client file | Yes | `.config/deck/config.yml` under the home recorded in the OS user database (`/etc/passwd` on Linux; directory service on macOS). Fails naming the UID when no entry exists. |",
         "| Default service file | Yes | `/etc/deck/config.yml`. |",
-        "| Environment variables | Only `session.variables` | `deck` reads **no** `DECK_*`, `VAULT_*`, `BAO_*`, `HOME`, `USER`, or `XDG_CONFIG_HOME` variables, and disables HTTP proxy variables on its OpenBao/Vault and Discord REST HTTP clients (note: the service's Discord gateway WebSocket currently uses disgo's default dialer, which honors `HTTPS_PROXY`/`HTTP_PROXY`). Only variable names explicitly listed in `session.variables` are read for session identity. |",
+        "| Environment variables | Only `session.variables` | `deck` reads **no** `DECK_*`, `VAULT_*`, `BAO_*`, `HOME`, `USER`, or `XDG_CONFIG_HOME` variables, and disables HTTP proxy variables on its OpenBao/Vault and Discord REST HTTP clients (note: the service's Discord gateway WebSocket currently uses disgo's default dialer, which honors `HTTPS_PROXY`). Only variable names explicitly listed in `session.variables` are read for session identity. |",
         "| Per-command CLI overrides | Narrow set only | `--session NAME=VALUE` overrides `session.variables`; `--persona`/`--no-persona` overrides `default_persona`; positional `CHANNEL` on `deck post` overrides `channels.default`. No other configuration fields have CLI flags. |",
         "| Project-local config / admin policy | No | Not supported; configuration lives only in the selected YAML file. |",
         "",

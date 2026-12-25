@@ -38,8 +38,8 @@
       "properties": {
         "id": {"$ref": "#/$defs/snowflake", "description": "Discord user or webhook snowflake."},
         "username": {"type": "string", "description": "Discord username (may be omitted on poll votes when not in the member cache)."},
-        "display_name": {"type": "string", "description": "User's global display name, when set."},
-        "bot": {"type": "boolean", "description": "True when the author is a Discord bot; omitted when false."},
+        "display_name": {"type": "string", "description": "User's global display name, when set (omitted on poll votes)."},
+        "bot": {"type": "boolean", "description": "True when the author is a Discord bot; omitted when false or when a poll voter is not in the member cache."},
         "webhook_id": {"$ref": "#/$defs/snowflake", "description": "Webhook snowflake when a webhook sent the message."}
       }
     },
@@ -55,8 +55,8 @@
         "attachments": {"type": "array", "items": {"$ref": "#/$defs/attachment"}, "description": "Files attached to the message."},
         "poll": {"$ref": "#/$defs/poll", "description": "Poll attached to the message, when present."},
         "reply_to_message_id": {"$ref": "#/$defs/snowflake", "description": "Referenced message snowflake for Discord replies."},
-        "mention_user_ids": {"type": "array", "items": {"$ref": "#/$defs/snowflake"}, "description": "Snowflakes of users explicitly mentioned in the message."},
-        "mention_role_ids": {"type": "array", "items": {"$ref": "#/$defs/snowflake"}, "description": "Snowflakes of roles explicitly mentioned in the message."}
+        "mention_user_ids": {"type": "array", "items": {"$ref": "#/$defs/snowflake"}, "description": "Snowflakes of users mentioned in the message."},
+        "mention_role_ids": {"type": "array", "items": {"$ref": "#/$defs/snowflake"}, "description": "Snowflakes of roles mentioned in the message."}
       }
     },
     "attachment": {

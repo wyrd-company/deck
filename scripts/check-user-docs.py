@@ -58,15 +58,26 @@ HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 REF_DEF_RE = re.compile(r'^\s{0,3}\[([^\]]+)\]:\s*(?:<([^>\n]+)>|([^\s]+))(?:\s+(?:"[^"]*"|\'[^\']*\'|\([^)]*\)))?\s*$')
 HTML_SRC_RE = re.compile(r"""\b(?:src|href)=["']([^"']+)["']""")
 
-MD_PARSER = MarkdownIt("commonmark")
+MD_PARSER = MarkdownIt("commonmark", {"linkify": True}).enable("linkify")
+MD_PARSER.linkify.set({"fuzzy_link": False, "fuzzy_email": False})
+
+
+def _inline_plain_text(tokens) -> str:
+    parts: list[str] = []
+    for tok in tokens:
+        if tok.type in ("text", "code_inline"):
+            parts.append(tok.content)
+        elif tok.type == "softbreak":
+            parts.append(" ")
+        if tok.children:
+            parts.append(_inline_plain_text(tok.children))
+    return "".join(parts)
 
 
 def github_slug(heading: str) -> str:
-    """Compute GitHub / github-slugger anchor ID (preserving underscores and hyphens)."""
-    text = heading.strip()
-    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
-    text = text.replace("`", "").replace("*", "")
-    text = text.lower()
+    """Compute GitHub / github-slugger anchor ID from parsed inline Markdown."""
+    inline_tokens = MD_PARSER.parseInline(heading.strip(), {})
+    text = _inline_plain_text(inline_tokens).lower()
     cleaned = []
     for ch in text:
         if ch.isalnum() or ch in (" ", "-", "_"):

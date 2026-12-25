@@ -16,7 +16,7 @@ status=0
 uv run --quiet --no-project --with pyyaml==6.0.3 --with jsonschema==4.26.0 \
   python3 -I "$docs/check.py" || status=1
 
-uv run --quiet --no-project --with pyyaml==6.0.3 --with jsonschema==4.26.0 --with markdown-it-py==3.0.0 \
+uv run --quiet --no-project --with pyyaml==6.0.3 --with jsonschema==4.26.0 --with markdown-it-py==3.0.0 --with linkify-it-py==2.0.3 \
   python3 -I "$docs/../scripts/check-user-docs.py" || status=1
 
 buf="go run github.com/bufbuild/buf/cmd/buf@v1.75.0"

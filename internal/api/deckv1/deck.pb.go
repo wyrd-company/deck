@@ -2249,9 +2249,9 @@ type User struct {
 	Id uint64 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
 	// Discord username (may be empty on poll votes when not in cache).
 	Username string `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
-	// The user's global display name, when set.
+	// The user's global display name, when set (empty on poll votes).
 	DisplayName string `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
-	// Whether the author is a Discord bot.
+	// Whether the author is a Discord bot (false when a poll voter is not in the member cache).
 	Bot bool `protobuf:"varint,4,opt,name=bot,proto3" json:"bot,omitempty"`
 	// Set when a webhook sent the message; the user is then the webhook.
 	WebhookId     uint64 `protobuf:"varint,5,opt,name=webhook_id,json=webhookId,proto3" json:"webhook_id,omitempty"`
@@ -2342,9 +2342,9 @@ type Message struct {
 	Poll *Poll `protobuf:"bytes,6,opt,name=poll,proto3" json:"poll,omitempty"`
 	// Referenced message snowflake for Discord replies.
 	ReplyToMessageId uint64 `protobuf:"varint,7,opt,name=reply_to_message_id,json=replyToMessageId,proto3" json:"reply_to_message_id,omitempty"`
-	// Snowflakes of explicitly mentioned users.
+	// Snowflakes of mentioned users.
 	MentionUserIds []uint64 `protobuf:"varint,8,rep,packed,name=mention_user_ids,json=mentionUserIds,proto3" json:"mention_user_ids,omitempty"`
-	// Snowflakes of explicitly mentioned roles.
+	// Snowflakes of mentioned roles.
 	MentionRoleIds []uint64 `protobuf:"varint,9,rep,packed,name=mention_role_ids,json=mentionRoleIds,proto3" json:"mention_role_ids,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache

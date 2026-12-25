@@ -87,8 +87,8 @@ Author of a message, interaction, or poll vote.
 | --- | --- | --- | --- | --- |
 | `id` | string (`$defs/snowflake`) | Yes | pattern `^[1-9][0-9]{0,19}$` | Discord user or webhook snowflake. |
 | `username` | string | No | — | Discord username (may be omitted on poll votes when not in the member cache). |
-| `display_name` | string | No | — | User's global display name, when set. |
-| `bot` | boolean | No | — | True when the author is a Discord bot; omitted when false. |
+| `display_name` | string | No | — | User's global display name, when set (omitted on poll votes). |
+| `bot` | boolean | No | — | True when the author is a Discord bot; omitted when false or when a poll voter is not in the member cache. |
 | `webhook_id` | string (`$defs/snowflake`) | No | pattern `^[1-9][0-9]{0,19}$` | Webhook snowflake when a webhook sent the message. |
 
 ### `message`
@@ -110,8 +110,8 @@ Discord message content and rich attachments.
 | `poll.expires_at` | string (`$defs/timestamp`) | No | pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`; format `date-time` | UTC RFC 3339 timestamp when the poll closes. |
 | `poll.allow_multiselect` | boolean | No | — | True when voters may select multiple answers; omitted when false. |
 | `reply_to_message_id` | string (`$defs/snowflake`) | No | pattern `^[1-9][0-9]{0,19}$` | Referenced message snowflake for Discord replies. |
-| `mention_user_ids` | array of string (`$defs/snowflake`) | No | item pattern `^[1-9][0-9]{0,19}$` | Snowflakes of users explicitly mentioned in the message. |
-| `mention_role_ids` | array of string (`$defs/snowflake`) | No | item pattern `^[1-9][0-9]{0,19}$` | Snowflakes of roles explicitly mentioned in the message. |
+| `mention_user_ids` | array of string (`$defs/snowflake`) | No | item pattern `^[1-9][0-9]{0,19}$` | Snowflakes of users mentioned in the message. |
+| `mention_role_ids` | array of string (`$defs/snowflake`) | No | item pattern `^[1-9][0-9]{0,19}$` | Snowflakes of roles mentioned in the message. |
 
 ### `attachment`
 

@@ -21,13 +21,13 @@
           "type": "string",
           "pattern": "^[^\\s/]*:[0-9]{1,5}$",
           "default": ":2222",
-          "description": "The SSH listener. Default :2222."
+          "description": "The SSH listener."
         },
         "health": {
           "type": "string",
           "pattern": "^[^\\s/]*:[0-9]{1,5}$",
           "default": ":8080",
-          "description": "The HTTP healthcheck listener. Default :8080."
+          "description": "The HTTP healthcheck listener."
         }
       }
     },
@@ -38,7 +38,7 @@
           "type": "string",
           "pattern": "^[A-Za-z0-9._-]+$",
           "default": "secret",
-          "description": "The KV v2 mount for references that name none. Default secret."
+          "description": "The KV v2 mount for references that name none."
         }
       },
       "unevaluatedProperties": false
@@ -70,7 +70,7 @@
           "type": "string",
           "minLength": 1,
           "default": "deck",
-          "description": "The NATS connection name. Default deck."
+          "description": "The NATS connection name."
         },
         "creds": {
           "$ref": "#/$defs/kv_reference",
@@ -83,13 +83,13 @@
         "timeout": {
           "$ref": "#/$defs/duration",
           "default": "10s",
-          "description": "Bounds connecting and each JetStream request. Default 10s."
+          "description": "Bounds connecting and each JetStream request."
         },
         "subject_prefix": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$",
           "default": "deck",
-          "description": "Leading subject prefix for published events (<prefix>.<server>.<channel>.<thread>). Default deck."
+          "description": "Leading subject prefix for published events (`<prefix>.<server>.<channel>.<thread>`)."
         },
         "stream": {
           "type": "object",
@@ -100,29 +100,29 @@
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]+$",
               "default": "DECK",
-              "description": "JetStream stream name. Default DECK."
+              "description": "JetStream stream name."
             },
             "max_age": {
               "$ref": "#/$defs/duration",
               "default": "168h",
-              "description": "How long the stream holds activity. Default 168h."
+              "description": "How long the stream holds activity."
             },
             "duplicate_window": {
               "$ref": "#/$defs/duration",
               "default": "2m",
-              "description": "JetStream Nats-Msg-Id deduplication window. Default 2m."
+              "description": "JetStream Nats-Msg-Id deduplication window."
             },
             "replicas": {
               "type": "integer",
               "minimum": 1,
               "maximum": 5,
               "default": 1,
-              "description": "Stream replica count. Default 1."
+              "description": "Stream replica count."
             },
             "manage": {
               "type": "boolean",
               "default": true,
-              "description": "Create the stream at startup when it is missing, and update its settings. Default true."
+              "description": "Create the stream at startup when it is missing, and update its settings."
             }
           }
         },
@@ -135,7 +135,7 @@
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]+$",
               "default": "deck-threads",
-              "description": "The key-value bucket of the thread registry. Default deck-threads."
+              "description": "The key-value bucket of the thread registry."
             },
             "max_age": {
               "$ref": "#/$defs/duration",
@@ -146,12 +146,12 @@
               "minimum": 1,
               "maximum": 5,
               "default": 1,
-              "description": "Thread registry bucket replica count. Default 1."
+              "description": "Thread registry bucket replica count."
             },
             "manage": {
               "type": "boolean",
               "default": true,
-              "description": "Create and update the bucket. Default true."
+              "description": "Create and update the bucket."
             }
           }
         }
@@ -194,7 +194,7 @@
         "properties": {
           "name": {
             "$ref": "#/$defs/name",
-            "description": "Unique client key name recorded in audit logs and sent_by event metadata."
+            "description": "Unique client key name logged on refused calls and recorded in `sent_by` event metadata."
           },
           "public_key": {
             "$ref": "#/$defs/authorized_key",
@@ -322,7 +322,7 @@
         "timeout": {
           "$ref": "#/$defs/duration",
           "default": "10s",
-          "description": "Bounds the login and each request. Default 10s."
+          "description": "Bounds the login and each request."
         },
         "auth": {
           "type": "object",
@@ -347,7 +347,7 @@
                   "type": "string",
                   "pattern": "^[A-Za-z0-9._-]+$",
                   "default": "approle",
-                  "description": "AppRole auth mount path. Default approle."
+                  "description": "AppRole auth mount path."
                 },
                 "role_id": {
                   "type": "string",

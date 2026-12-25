@@ -47,9 +47,9 @@ service DeckService {
 
   // Listen sends one response at once with every thread's state and any
   // unread activity, then one response for each further activity that is
-  // published in the threads, until the client ends the call. When no cursor
-  // names a thread touched by the calling key, Listen closes cleanly after
-  // sending that first response.
+  // published in the threads, until the client ends the call. When no cursor's
+  // state is `THREAD_STATE_TOUCHED`, Listen closes cleanly after sending that
+  // first response.
   rpc Listen(ListenRequest) returns (stream ListenResponse);
 }
 
@@ -457,9 +457,9 @@ message User {
   uint64 id = 1;
   // Discord username (may be empty on poll votes when not in cache).
   string username = 2;
-  // The user's global display name, when set.
+  // The user's global display name, when set (empty on poll votes).
   string display_name = 3;
-  // Whether the author is a Discord bot.
+  // Whether the author is a Discord bot (false when a poll voter is not in the member cache).
   bool bot = 4;
   // Set when a webhook sent the message; the user is then the webhook.
   uint64 webhook_id = 5;
@@ -482,9 +482,9 @@ message Message {
   Poll poll = 6;
   // Referenced message snowflake for Discord replies.
   uint64 reply_to_message_id = 7;
-  // Snowflakes of explicitly mentioned users.
+  // Snowflakes of mentioned users.
   repeated uint64 mention_user_ids = 8;
-  // Snowflakes of explicitly mentioned roles.
+  // Snowflakes of mentioned roles.
   repeated uint64 mention_role_ids = 9;
 }
 

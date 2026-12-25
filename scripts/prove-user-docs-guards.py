@@ -111,6 +111,46 @@ def main() -> int:
             "configuration defaults mismatch between schema and internal/config/load.go",
         )
 
+        def mutate_schema_desc_repeats_default(tree: pathlib.Path) -> None:
+            p = tree / "docs" / "specifications" / "configuration.service.schema.json"
+            data = json.loads(p.read_text(encoding="utf-8"))
+            data["properties"]["nats"]["properties"]["stream"]["properties"]["duplicate_window"]["description"] = (
+                "JetStream Nats-Msg-Id deduplication window. Default 5m."
+            )
+            p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        assert_case(
+            "repeating default in schema description with default keyword fails generator",
+            mutate_schema_desc_repeats_default,
+            True,
+            "declares a `default` keyword and also repeats a default in its description",
+        )
+
+        def mutate_stream_replicas_omitted(tree: pathlib.Path) -> None:
+            p = tree / "internal" / "config" / "load.go"
+            text = p.read_text(encoding="utf-8").replace("Replicas: 1, Manage: true}, Threads:", "Manage: true}, Threads:", 1)
+            p.write_text(text, encoding="utf-8")
+
+        assert_case(
+            "omitting Stream Replicas in load.go fails without matching Threads",
+            mutate_stream_replicas_omitted,
+            True,
+            "could not parse nats.stream.replicas default in internal/config/load.go",
+        )
+
+        def mutate_activity_schema(tree: pathlib.Path) -> None:
+            p = tree / "docs" / "specifications" / "events.activity.schema.json"
+            data = json.loads(p.read_text(encoding="utf-8"))
+            data["properties"]["bot"]["description"] = "Mutated bot description."
+            p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        assert_case(
+            "activity schema drift without regenerating fails activity-events.md",
+            mutate_activity_schema,
+            True,
+            "FAIL generated file activity-events.md is up to date",
+        )
+
         def mutate_proto(tree: pathlib.Path) -> None:
             p = tree / "docs" / "specifications" / "grpc-api" / "deck" / "v1" / "deck.proto"
             text = p.read_text(encoding="utf-8").replace(
@@ -182,6 +222,10 @@ def main() -> int:
                 '\nfunc reloadHandler(args []string) bool {\n'
                 '\tif len(args) >= 2 && args[0] == "service" {\n'
                 '\t\tswitch args[1] {\n'
+                '\t\tcase "health":\n'
+                '\t\t\tif len(args) > 2 {\n'
+                '\t\t\t\treturn false\n'
+                '\t\t\t}\n'
                 '\t\tcase "reload":\n'
                 '\t\t\treturn true\n'
                 '\t\t}\n'
@@ -191,7 +235,16 @@ def main() -> int:
             )
             p.write_text(p.read_text(encoding="utf-8") + handler, encoding="utf-8")
 
-        assert_case("new switch-dispatched management command fails generator", mutate_management_cmd, True, "management commands mismatch")
+        assert_case("new switch-dispatched management command after nested if block fails generator", mutate_management_cmd, True, "management commands mismatch")
+
+        def mutate_commented_management_cmd(tree: pathlib.Path) -> None:
+            p = tree / "cmd" / "deck" / "service_commands.go"
+            p.write_text(
+                p.read_text(encoding="utf-8") + '\n// if args[0] == "service" && args[1] == "reload" {}\n',
+                encoding="utf-8",
+            )
+
+        assert_case("commented-out management command is ignored by strip_go_comments", mutate_commented_management_cmd, False, "user-docs check: pass")
 
         def mutate_obsolete_page(tree: pathlib.Path) -> None:
             p = tree / "docs" / "user" / "obsolete-ref.md"
@@ -242,6 +295,16 @@ def main() -> int:
             )
 
         assert_case("autolink design-document URL fails", mutate_autolink_design_url, True, "external link does not target design docs")
+
+        def mutate_bare_design_url(tree: pathlib.Path) -> None:
+            p = tree / "docs" / "user" / "events.md"
+            p.write_text(
+                p.read_text(encoding="utf-8")
+                + "\nhttps://github.com/wyrd-company/deck/blob/main/docs/specifications/events.yml\n",
+                encoding="utf-8",
+            )
+
+        assert_case("bare GitHub design-document URL fails", mutate_bare_design_url, True, "external link does not target design docs")
 
         def mutate_linked_image_design(tree: pathlib.Path) -> None:
             p = tree / "docs" / "user" / "events.md"
@@ -300,6 +363,18 @@ def main() -> int:
             p.write_text(p.read_text(encoding="utf-8") + "\nSee [poll vote](activity-events.md#pollvote).\n", encoding="utf-8")
 
         assert_case("stripped-underscore heading fragment #pollvote fails", mutate_broken_underscore_fragment, True, "unknown heading #pollvote")
+
+        def mutate_emphasis_heading_valid(tree: pathlib.Path) -> None:
+            p = tree / "docs" / "user" / "events.md"
+            p.write_text(p.read_text(encoding="utf-8") + "\n## The _raw_ form\n\nSee [raw](#the-raw-form).\n", encoding="utf-8")
+
+        assert_case("emphasis underscore heading slug #the-raw-form passes", mutate_emphasis_heading_valid, False, "user-docs check: pass")
+
+        def mutate_emphasis_heading_invalid(tree: pathlib.Path) -> None:
+            p = tree / "docs" / "user" / "events.md"
+            p.write_text(p.read_text(encoding="utf-8") + "\n## The _raw_ form\n\nSee [raw](#the-_raw_-form).\n", encoding="utf-8")
+
+        assert_case("emphasis underscore heading slug #the-_raw_-form fails", mutate_emphasis_heading_invalid, True, "unknown heading #the-_raw_-form")
 
         def mutate_broken_fragment(tree: pathlib.Path) -> None:
             p = tree / "docs" / "user" / "posting.md"

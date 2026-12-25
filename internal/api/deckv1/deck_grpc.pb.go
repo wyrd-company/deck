@@ -66,9 +66,9 @@ type DeckServiceClient interface {
 	ListUnread(ctx context.Context, in *ListUnreadRequest, opts ...grpc.CallOption) (*ListUnreadResponse, error)
 	// Listen sends one response at once with every thread's state and any
 	// unread activity, then one response for each further activity that is
-	// published in the threads, until the client ends the call. When no cursor
-	// names a thread touched by the calling key, Listen closes cleanly after
-	// sending that first response.
+	// published in the threads, until the client ends the call. When no cursor's
+	// state is `THREAD_STATE_TOUCHED`, Listen closes cleanly after sending that
+	// first response.
 	Listen(ctx context.Context, in *ListenRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ListenResponse], error)
 }
 
@@ -199,9 +199,9 @@ type DeckServiceServer interface {
 	ListUnread(context.Context, *ListUnreadRequest) (*ListUnreadResponse, error)
 	// Listen sends one response at once with every thread's state and any
 	// unread activity, then one response for each further activity that is
-	// published in the threads, until the client ends the call. When no cursor
-	// names a thread touched by the calling key, Listen closes cleanly after
-	// sending that first response.
+	// published in the threads, until the client ends the call. When no cursor's
+	// state is `THREAD_STATE_TOUCHED`, Listen closes cleanly after sending that
+	// first response.
 	Listen(*ListenRequest, grpc.ServerStreamingServer[ListenResponse]) error
 	mustEmbedUnimplementedDeckServiceServer()
 }

@@ -31,7 +31,7 @@ Package deck.v1 is the API the deck service serves on its `deck` SSH subsystem. 
 | `ListHistory` | [`ListHistoryRequest`](#listhistoryrequest) | [`ListHistoryResponse`](#listhistoryresponse) | Unary | ListHistory returns a thread's messages from Discord. Any thread whose parent channel is granted can be read; reading does not touch it. |
 | `CountUnread` | [`CountUnreadRequest`](#countunreadrequest) | [`CountUnreadResponse`](#countunreadresponse) | Unary | CountUnread counts, for each cursor, the activity in its thread after the cursor that is not a system message, and lists own messages among it in ThreadCount.own. It reads only the activity index. |
 | `ListUnread` | [`ListUnreadRequest`](#listunreadrequest) | [`ListUnreadResponse`](#listunreadresponse) | Unary | ListUnread returns the activity CountUnread counts, in stream order. |
-| `Listen` | [`ListenRequest`](#listenrequest) | [`ListenResponse`](#listenresponse) | Server streaming | Listen sends one response at once with every thread's state and any unread activity, then one response for each further activity that is published in the threads, until the client ends the call. When no cursor names a thread touched by the calling key, Listen closes cleanly after sending that first response. |
+| `Listen` | [`ListenRequest`](#listenrequest) | [`ListenResponse`](#listenresponse) | Server streaming | Listen sends one response at once with every thread's state and any unread activity, then one response for each further activity that is published in the threads, until the client ends the call. When no cursor's state is `THREAD_STATE_TOUCHED`, Listen closes cleanly after sending that first response. |
 
 ## Status codes
 
@@ -382,8 +382,8 @@ User identifies the Discord user or webhook behind an activity.
 | --- | --- | --- | --- |
 | `id` | `1` | `uint64` | Discord user or webhook snowflake. |
 | `username` | `2` | `string` | Discord username (may be empty on poll votes when not in cache). |
-| `display_name` | `3` | `string` | The user's global display name, when set. |
-| `bot` | `4` | `bool` | Whether the author is a Discord bot. |
+| `display_name` | `3` | `string` | The user's global display name, when set (empty on poll votes). |
+| `bot` | `4` | `bool` | Whether the author is a Discord bot (false when a poll voter is not in the member cache). |
 | `webhook_id` | `5` | `uint64` | Set when a webhook sent the message; the user is then the webhook. |
 
 ### `Message`
@@ -399,8 +399,8 @@ Message carries the fields of a Discord message activity.
 | `attachments` | `5` | `repeated Attachment` | Files attached to the message. |
 | `poll` | `6` | `Poll` | Poll attached to the message, if any. |
 | `reply_to_message_id` | `7` | `uint64` | Referenced message snowflake for Discord replies. |
-| `mention_user_ids` | `8` | `repeated uint64` | Snowflakes of explicitly mentioned users. |
-| `mention_role_ids` | `9` | `repeated uint64` | Snowflakes of explicitly mentioned roles. |
+| `mention_user_ids` | `8` | `repeated uint64` | Snowflakes of mentioned users. |
+| `mention_role_ids` | `9` | `repeated uint64` | Snowflakes of mentioned roles. |
 
 ### `Attachment`
 
