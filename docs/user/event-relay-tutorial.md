@@ -70,7 +70,7 @@ deck config validate --config ./client.yml
 ok ./client.yml
 ```
 
-Now we seed `deck.db` with the same schema `deck` creates when a session posts thread `1571484634081529857`, recording the session `T3CODE_THREAD_ID=thread-42` and the send fingerprint and nonce from `deck-post.json`:
+Now we seed `deck.db` with the current schema (version 2) that `deck` creates when a session posts thread `1571484634081529857`, recording the session `T3CODE_THREAD_ID=thread-42` and the send fingerprint and nonce from `deck-post.json`:
 
 ```sh
 python3 - <<'PY'
@@ -82,12 +82,16 @@ CREATE TABLE sessions(key TEXT PRIMARY KEY, identifiers TEXT NOT NULL, seen_at T
 CREATE TABLE threads(thread_id INTEGER PRIMARY KEY, bot TEXT NOT NULL, server_id INTEGER NOT NULL, channel_id INTEGER NOT NULL, title TEXT NOT NULL);
 CREATE TABLE session_threads(session_key TEXT NOT NULL REFERENCES sessions(key), thread_id INTEGER NOT NULL REFERENCES threads(thread_id), role TEXT NOT NULL CHECK(role IN ('created','replied')), cursor_epoch INTEGER NOT NULL, cursor_sequence INTEGER NOT NULL, touched_at TEXT NOT NULL, PRIMARY KEY(session_key,thread_id));
 CREATE TABLE sends(key_fingerprint TEXT NOT NULL, nonce TEXT NOT NULL, session_key TEXT NOT NULL REFERENCES sessions(key), kind TEXT NOT NULL CHECK(kind IN ('post','reply')), thread_id INTEGER, message_id INTEGER, state TEXT NOT NULL CHECK(state IN ('pending','sent','failed','unknown')), sent_at TEXT NOT NULL, PRIMARY KEY(key_fingerprint,nonce));
-PRAGMA user_version=1;
+CREATE INDEX sends_session_thread ON sends(session_key,thread_id);
+CREATE INDEX sends_message ON sends(message_id);
+CREATE TABLE post_targets(key_fingerprint TEXT NOT NULL, nonce TEXT NOT NULL, bot TEXT NOT NULL, channel_id INTEGER NOT NULL, PRIMARY KEY(key_fingerprint,nonce), FOREIGN KEY(key_fingerprint,nonce) REFERENCES sends(key_fingerprint,nonce));
+PRAGMA user_version=2;
 
 INSERT INTO sessions VALUES ('T3CODE_THREAD_ID=thread-42', '[{"name":"T3CODE_THREAD_ID","value":"thread-42"}]', '2026-11-15T11:18:53Z');
 INSERT INTO threads VALUES (1571484634081529857, 'helper', 1287000000000000001, 1287000000000000002, 'Changelog wording');
 INSERT INTO session_threads VALUES ('T3CODE_THREAD_ID=thread-42', 1571484634081529857, 'created', 100, 7, '2026-11-15T11:18:53Z');
 INSERT INTO sends VALUES ('SHA256:l/nv7oTOpsWFYW3nQ0DQ/9wU8fLohsqt66JjgrF00AA', 'k7q2m9x4c1v8b3n6', 'T3CODE_THREAD_ID=thread-42', 'post', 1571484634081529857, 1571484634081529857, 'sent', '2026-11-15T11:18:53Z');
+INSERT INTO post_targets VALUES ('SHA256:l/nv7oTOpsWFYW3nQ0DQ/9wU8fLohsqt66JjgrF00AA', 'k7q2m9x4c1v8b3n6', 'helper', 1287000000000000002);
 """)
 db.commit()
 db.close()

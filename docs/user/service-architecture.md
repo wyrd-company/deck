@@ -15,8 +15,8 @@ When `deck service start` runs, it performs startup steps in a strict sequence b
 2. Open the OpenBao or Vault client and read NATS credentials from KV v2.
 3. Connect to NATS and, when `manage: true` is configured, create or update the JetStream activity stream and the thread registry KV bucket.
 4. Load existing touched-thread entries from the registry bucket and start watching it for updates.
-5. Read every configured bot token serially from KV v2 (each secret path is read once even when multiple fields reference it) and initialize each Discord client.
-6. Start the in-memory activity index replay over the JetStream stream headers.
+5. Start the in-memory activity index replay over the JetStream stream headers and initialize the JetStream publisher.
+6. Read every configured bot token serially from KV v2 (each secret path is read once even when multiple fields reference it) and initialize each Discord client.
 7. Open every bot's Discord gateway session.
 8. Read the service's ed25519 SSH host private key once from KV v2 into memory.
 9. Open the SSH listener (`listen.ssh`) and HTTP health listener (`listen.health`).
@@ -56,7 +56,7 @@ The HTTP health listener (`listen.health`, default `:8080`) exposes two endpoint
 - `GET /livez` returns HTTP `200` (`{"status":"ok"}`) while the process is running.
 - `GET /healthz` returns HTTP `200` only when every configured bot's gateway is `Ready`, the NATS connection is `CONNECTED`, and the activity index is `ready`. Otherwise it returns HTTP `503` with a JSON body naming each check (`bots`, `nats`, and `index`, where `index` is one of `ready`, `replaying`, `unavailable`, or `missing`).
 
-The container image runs `deck service health --config /etc/deck/config.yml` every 10 seconds with 3 retries and a 60-second startup period (covering initial headers-only index replay). On `SIGTERM` or `SIGINT`, the service closes the SSH listener, waits for open RPCs, closes Discord gateways, gives in-flight gateway callbacks (1s), sends (1.5s), pending publishes (1.5s), dirty registry writes (1.5s), and NATS drain (1.5s) bounded shutdown budgets within 10 seconds, and exits `0`.
+The container image runs `deck service health --config /etc/deck/config.yml` every 10 seconds with 3 retries and a 60-second startup period (covering initial headers-only index replay). On `SIGTERM` or `SIGINT`, the service closes the SSH listener, cancels open RPCs and joins their handlers, closes Discord gateways, gives in-flight gateway callbacks (1s), process-owned sends in flight (1.5s), pending publishes (1.5s), dirty registry writes (1.5s), and NATS drain (1.5s) bounded shutdown budgets within 10 seconds, and exits `0`.
 
 ## Related documentation
 

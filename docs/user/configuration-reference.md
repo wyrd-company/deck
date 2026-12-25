@@ -52,18 +52,18 @@ Schema `$id`: `https://wyrd.foo/deck/schemas/client-configuration.json` (JSON Sc
 | `key.mount` | string | No | `transit` | pattern `^[A-Za-z0-9._/-]+$` | The Transit mount. Default transit. |
 | `key.name` | string | Yes | — | pattern `^[A-Za-z0-9._-]+$` | — |
 | `session` | object | No | — | — | — |
-| `session.variables` | array of string | No | `[]` (none) | unique items | Environment variables that identify the session, in order of preference. Default none. |
+| `session.variables` | array of string | No | `[]` (none) | unique items; item pattern `^[A-Za-z_][A-Za-z0-9_]*$` | Environment variables that identify the session, in order of preference. Default none. |
 | `store` | object | No | — | — | — |
 | `store.path` | string (`$defs/absolute_path`) | No | `deck.db` beside the config file | pattern `^/` | The local store. Default deck.db in the configuration file's directory. |
 | `channels` | object | No | — | — | — |
 | `channels.default` | string (`$defs/channel_reference`) | No | — | pattern `^(([a-z0-9][a-z0-9-]{0,62}/)?[1-9][0-9]{0,19}\|[a-z0-9][a-z0-9-]{0,62})$` | The channel deck post uses when none is given. |
-| `channels.allow` | array of string (`$defs/channel_reference`) | No | — | — | When present, the only channels this client posts to or reads from. |
-| `channels.deny` | array of string (`$defs/channel_reference`) | No | — | — | Channels this client never posts to or reads from. Deny wins over allow. |
+| `channels.allow` | array of string (`$defs/channel_reference`) | No | — | item pattern `^(([a-z0-9][a-z0-9-]{0,62}/)?[1-9][0-9]{0,19}\|[a-z0-9][a-z0-9-]{0,62})$` | When present, the only channels this client posts to or reads from. |
+| `channels.deny` | array of string (`$defs/channel_reference`) | No | — | item pattern `^(([a-z0-9][a-z0-9-]{0,62}/)?[1-9][0-9]{0,19}\|[a-z0-9][a-z0-9-]{0,62})$` | Channels this client never posts to or reads from. Deny wins over allow. |
 | `aliases` | object | No | — | — | — |
-| `aliases.channels` | map<name, string> | No | — | — | — |
-| `aliases.users` | map<name, string (`$defs/snowflake`)> | No | — | — | — |
-| `aliases.roles` | map<name, string (`$defs/snowflake`)> | No | — | — | — |
-| `personas` | map<name, object> | No | — | — | — |
+| `aliases.channels` | map<name, string> | No | — | keys `$defs/name` (pattern `^[a-z0-9][a-z0-9-]{0,62}$`); value pattern `^([a-z0-9][a-z0-9-]{0,62}/)?[1-9][0-9]{0,19}$` | — |
+| `aliases.users` | map<name, string (`$defs/snowflake`)> | No | — | keys `$defs/name` (pattern `^[a-z0-9][a-z0-9-]{0,62}$`); value pattern `^[1-9][0-9]{0,19}$` | — |
+| `aliases.roles` | map<name, string (`$defs/snowflake`)> | No | — | keys `$defs/name` (pattern `^[a-z0-9][a-z0-9-]{0,62}$`); value pattern `^[1-9][0-9]{0,19}$` | — |
+| `personas` | map<name, object> | No | — | keys `$defs/name` (pattern `^[a-z0-9][a-z0-9-]{0,62}$`) | — |
 | `personas.<name>.name` | string | Yes | — | min length 1; max length 256 | — |
 | `personas.<name>.icon_url` | string | No | — | pattern `^https?://` | — |
 | `default_persona` | string (`$defs/name`) | No | — | pattern `^[a-z0-9][a-z0-9-]{0,62}$` | A persona every post and reply uses unless told otherwise. |
@@ -103,7 +103,7 @@ Schema `$id`: `https://wyrd.foo/deck/schemas/service-configuration.json` (JSON S
 | `host_key.path` | string | Yes | — | pattern `^[^/].*[^/]$\|^[^/]$` | The secret's path under the mount, with no leading or trailing slash. |
 | `host_key.field` | string | Yes | — | min length 1 | — |
 | `nats` | object | Yes | — | — | — |
-| `nats.servers` | array of string | Yes | — | min items 1 | — |
+| `nats.servers` | array of string | Yes | — | min items 1; item pattern `^(nats\|tls\|ws\|wss)://[^/@\s]+(/[^@\s]*)?$` | A NATS server URL with no user information; credentials come from nats.creds. |
 | `nats.name` | string | No | `deck` | min length 1 | The NATS connection name. Default deck. |
 | `nats.creds` | object (`$defs/kv_reference`) | Yes | — | — | The whole text of a NATS .creds file: the user JWT and its nkey seed. |
 | `nats.creds.mount` | string | No | `vault.kv_mount` | pattern `^[A-Za-z0-9._-]+$` | The KV v2 mount; defaults to vault.kv_mount. |
@@ -135,7 +135,7 @@ Schema `$id`: `https://wyrd.foo/deck/schemas/service-configuration.json` (JSON S
 | `keys[].grants` | array of object | Yes | — | — | — |
 | `keys[].grants[].bot` | string (`$defs/name`) | Yes | — | pattern `^[a-z0-9][a-z0-9-]{0,62}$` | A name for a bot, a client key, an alias or a persona: lower-case letters, digits and hyphens, starting with a letter or digit, at most 63 characters. |
 | `keys[].grants[].server` | string (`$defs/snowflake`) | Yes | — | pattern `^[1-9][0-9]{0,19}$` | A Discord snowflake in decimal, quoted so YAML keeps it a string. |
-| `keys[].grants[].channels` | array of snowflakes or `["*"]` | Yes | — | — | Channel snowflakes, or ["*"] for every channel in the server. |
+| `keys[].grants[].channels` | array of snowflakes or `["*"]` | Yes | — | min items 1; unique items; item pattern `^[1-9][0-9]{0,19}$` or exact `["*"]` | Channel snowflakes, or ["*"] for every channel in the server. |
 
 ### Service cross-field validation rules
 

@@ -47,7 +47,7 @@ deck listen --timeout 5m
 deck listen 1571484634081529857 --timeout 5m --keep-unread
 ```
 
-If unread activity is already waiting, `deck listen` prints it immediately; otherwise it prints `deck: waiting for unread activity (Ctrl-C stops)` on stderr and streams until the next non-own activity arrives. Passing `--timeout <duration>` exits `5` when no activity arrives in time; omitting `--timeout` waits until interrupted (exit `130`). If none of the selected threads are still touched by your key, `listen` exits `3`.
+`deck listen` prints `deck: waiting for unread activity (Ctrl-C stops)` to stderr whenever it starts waiting on the service. If unread activity is already waiting, it returns that activity immediately; otherwise it streams until the next non-own activity arrives. Passing `--timeout <duration>` exits `5` when no activity arrives in time; omitting `--timeout` waits until interrupted (exit `130`). If none of the selected threads are still touched by your key, `listen` exits `3`.
 
 ## Inspect any granted thread with `deck history`
 

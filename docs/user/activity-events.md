@@ -91,13 +91,19 @@ A Discord API object, as Discord's API defines it.
 | --- | --- | --- | --- | --- |
 | `type` | integer | No | min 1 | Discord's message type; absent means 0, a default message. |
 | `content` | string | No | — | — |
-| `embeds` | array of object (`$defs/discord_object`) | No | — | — |
-| `components` | array of object (`$defs/discord_object`) | No | — | — |
+| `embeds` | array of object (`$defs/discord_object`) | No | — | A Discord API object, as Discord's API defines it. |
+| `components` | array of object (`$defs/discord_object`) | No | — | A Discord API object, as Discord's API defines it. |
 | `attachments` | array of object (`$defs/attachment`) | No | — | — |
 | `poll` | object (`$defs/poll`) | No | — | — |
+| `poll.question` | string | Yes | — | — |
+| `poll.answers` | array of object | Yes | min items 1; max items 10 | — |
+| `poll.answers[].answer_id` | integer | Yes | min 1 | — |
+| `poll.answers[].text` | string | Yes | — | — |
+| `poll.expires_at` | string (`$defs/timestamp`) | No | pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`; format `date-time` | — |
+| `poll.allow_multiselect` | boolean | No | — | — |
 | `reply_to_message_id` | string (`$defs/snowflake`) | No | pattern `^[1-9][0-9]{0,19}$` | — |
-| `mention_user_ids` | array of string (`$defs/snowflake`) | No | — | — |
-| `mention_role_ids` | array of string (`$defs/snowflake`) | No | — | — |
+| `mention_user_ids` | array of string (`$defs/snowflake`) | No | item pattern `^[1-9][0-9]{0,19}$` | — |
+| `mention_role_ids` | array of string (`$defs/snowflake`) | No | item pattern `^[1-9][0-9]{0,19}$` | — |
 
 ### `attachment`
 
@@ -116,6 +122,8 @@ A Discord API object, as Discord's API defines it.
 | --- | --- | --- | --- | --- |
 | `question` | string | Yes | — | — |
 | `answers` | array of object | Yes | min items 1; max items 10 | — |
+| `answers[].answer_id` | integer | Yes | min 1 | — |
+| `answers[].text` | string | Yes | — | — |
 | `expires_at` | string (`$defs/timestamp`) | No | pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`; format `date-time` | — |
 | `allow_multiselect` | boolean | No | — | — |
 

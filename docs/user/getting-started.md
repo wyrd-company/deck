@@ -15,7 +15,7 @@ The recording above demonstrates the full conversation flow offline against synt
 
 ## Verify the CLI
 
-First we check that `deck` is on `PATH` and print its built-in agent instructions (no configuration is required yet):
+First we check that `deck` is on `PATH` and print its installed version and command help (no configuration is required yet; `deck skill` also prints the embedded agent instructions):
 
 ```sh
 deck --version
@@ -23,15 +23,21 @@ deck --help
 ```
 
 ```text
+0.1.3
 usage: deck COMMAND [options]
 
 Options: --config PATH --json --help (-h) --no-color
   --session NAME=VALUE  Override configured session detection.
 Commands: post, reply, inbox, read, history, listen, resolve, channels, skill,
   config validate/key, service start/validate/health/host-key, --version.
+
+Example: deck post --title 'Question' --text 'Can you help?'
+
+Exit: 0 success; 1 failed; 2 invalid; 3 refused; 4 unavailable or unknown
+send outcome; 5 listen timeout; 130 interrupted.
 ```
 
-We see the installed version and the list of available commands.
+We see the installed version (shown as `0.1.3` above) followed by the global options, subcommands, example, and exit status summary.
 
 ## Create and validate `client.yml`
 

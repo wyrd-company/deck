@@ -127,7 +127,7 @@ It prints the response body and exits `0` when healthy, `1` when unhealthy, `2` 
 
 ## Stopping
 
-Send `SIGTERM` or `SIGINT` to shut down cleanly within 10 seconds. The service closes the SSH listener, drains open RPCs, closes Discord gateways, flushes pending activity and dirty registry writes within bounded budgets, and drains NATS before exiting `0`. Messages sent on Discord while the service is stopped are recovered on startup; component uses and poll votes during downtime cannot be recovered.
+Send `SIGTERM` or `SIGINT` to shut down cleanly within 10 seconds. The service closes the SSH listener, cancels open RPCs and waits for their handlers to return, closes Discord gateways, gives process-owned sends in flight, pending activity publishes, and dirty registry writes bounded budgets to finish, and drains NATS before exiting `0`. Messages sent on Discord while the service is stopped are recovered on startup; component uses and poll votes during downtime cannot be recovered.
 
 ## Deleting, recreating or restoring the event stream
 

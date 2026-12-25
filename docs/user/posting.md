@@ -56,7 +56,7 @@ deck post team --title 'Pick a time' --poll 'When?' --answer Today --answer Tomo
 deck reply 1571484634081529857 --file agenda.txt
 ```
 
-In forum and media channels, a file can stay on the starter post because the poll is sent as a separate message. Improved refusal guidance for text channels is tracked in [issue #17](https://github.com/wyrd-company/deck/issues/17).
+In forum and media channels, a file can stay on the starter post because the poll is sent as a separate message.
 
 ## Embeds and interactive components
 
