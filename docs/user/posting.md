@@ -81,7 +81,7 @@ When someone clicks a button or selects a menu option, the service immediately a
 
 ## Handle unknown send outcomes
 
-If a send loses its connection, hits `service.timeout`, or loses Discord's answer to a forum post, `deck` prints `outcome unknown` with a repeat command carrying the original `--nonce` and exits `4`. `deck` never retries a send automatically.
+If a send loses its connection, hits `service.timeout`, is interrupted by a signal (`SIGINT`/`SIGTERM`) while the send RPC is in flight, or loses Discord's answer to a forum post, `deck` prints `outcome unknown` with a repeat command carrying the original `--nonce` and exits `4` (not `130`), because the message may already have landed in Discord. `deck` never retries a send automatically.
 
 1. Inspect the channel or thread in Discord first to see whether the message landed.
 2. Only if you intentionally want to retry, run the complete printed command—including any shell variable assignments before `deck`, which preserve line breaks and control characters—and supply the same stdin input if a flag read `-`.

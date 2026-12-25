@@ -413,6 +413,6 @@ In text mode, command results go to stdout and diagnostics go to stderr prefixed
 | `1` | `failed` | Authentication failure, host-key mismatch, local store error, unhealthy service, or gRPC `INTERNAL` / `UNAUTHENTICATED` / `UNKNOWN`. |
 | `2` | `invalid` | Usage error, invalid configuration, invalid event payload, invalid UTF-8 or size over 64 MiB, or gRPC `INVALID_ARGUMENT`. |
 | `3` | `refused` | Target excluded by local `channels.allow`/`channels.deny`, gRPC `PERMISSION_DENIED` / `NOT_FOUND` / `FAILED_PRECONDITION`, or `listen` with no touched thread. |
-| `4` | `unavailable` | Service, OpenBao/Vault, or `/healthz` unreachable; gRPC `UNAVAILABLE` / `RESOURCE_EXHAUSTED` / `DEADLINE_EXCEEDED`; or a send with `outcome unknown`. |
+| `4` | `unavailable` | Service, OpenBao/Vault, or `/healthz` unreachable; gRPC `UNAVAILABLE` / `RESOURCE_EXHAUSTED` / `DEADLINE_EXCEEDED`; or a send with `outcome unknown` (including interrupting an in-flight `post` or `reply` RPC). |
 | `5` | `timeout` | `deck listen --timeout` expired without unread activity. |
-| `130` | `interrupted` | Interrupted by signal (`SIGINT` / `SIGTERM`) or gRPC `CANCELED`. |
+| `130` | `interrupted` | Interrupted by signal (`SIGINT` / `SIGTERM`) or gRPC `CANCELED` (except an in-flight `post` or `reply` send, which exits `4` with `outcome unknown`). |

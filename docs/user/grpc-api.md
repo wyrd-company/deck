@@ -31,7 +31,7 @@ Package deck.v1 is the API the deck service serves on its `deck` SSH subsystem. 
 | `ListHistory` | [`ListHistoryRequest`](#listhistoryrequest) | [`ListHistoryResponse`](#listhistoryresponse) | Unary | ListHistory returns a thread's messages from Discord. Any thread whose parent channel is granted can be read; reading does not touch it. |
 | `CountUnread` | [`CountUnreadRequest`](#countunreadrequest) | [`CountUnreadResponse`](#countunreadresponse) | Unary | CountUnread counts, for each cursor, the activity in its thread after the cursor that is not a system message, and lists own messages among it in ThreadCount.own. It reads only the activity index. |
 | `ListUnread` | [`ListUnreadRequest`](#listunreadrequest) | [`ListUnreadResponse`](#listunreadresponse) | Unary | ListUnread returns the activity CountUnread counts, in stream order. |
-| `Listen` | [`ListenRequest`](#listenrequest) | [`ListenResponse`](#listenresponse) | Server streaming | Listen sends one response at once with every thread's state and any unread activity, then one response for each further activity that is published in the threads, until the client ends the call. |
+| `Listen` | [`ListenRequest`](#listenrequest) | [`ListenResponse`](#listenresponse) | Server streaming | Listen sends one response at once with every thread's state and any unread activity, then one response for each further activity that is published in the threads, until the client ends the call. When no cursor names a thread touched by the calling key, Listen closes cleanly after sending that first response. |
 
 ## Status codes
 
@@ -42,7 +42,7 @@ Package deck.v1 is the API the deck service serves on its `deck` SSH subsystem. 
 | `NOT_FOUND` | `reply_to_message_id` does not exist in the target thread (Discord code `10008`). |
 | `FAILED_PRECONDITION` | Unsupported channel type, locked thread, or bot lacks a required Discord permission (Discord code `50013`). |
 | `RESOURCE_EXHAUSTED` | Discord rate limit would hold the call past its deadline. |
-| `UNAVAILABLE` | Bot gateway, Discord REST API, or NATS unreachable, or forum post outcome unknown after lost response. |
+| `UNAVAILABLE` | Discord REST API unreachable or returning 5xx, NATS/registry unreachable, activity index unavailable or replaying (`activity index unavailable; retry shortly`), service stopping (`service stopping`), or forum post outcome unknown after a lost response. |
 | `UNAUTHENTICATED` | Call missing an authenticated client key identity. |
 | `INTERNAL` | Unexpected service error (no upstream tokens or bodies included). |
 
@@ -50,9 +50,11 @@ Package deck.v1 is the API the deck service serves on its `deck` SSH subsystem. 
 
 ### `ThreadState`
 
+ThreadState reports whether a thread is touched and still granted for the calling key.
+
 | Name | Number | Description |
 | --- | --- | --- |
-| `THREAD_STATE_UNSPECIFIED` | `0` | — |
+| `THREAD_STATE_UNSPECIFIED` | `0` | Unspecified default enum value; never returned by the service. |
 | `THREAD_STATE_TOUCHED` | `1` | The calling key touched the thread; its count is valid. |
 | `THREAD_STATE_NOT_TOUCHED` | `2` | The thread registry has no entry naming the calling key for the thread. |
 | `THREAD_STATE_NOT_GRANTED` | `3` | The thread's parent channel is outside the calling key's grants. |
@@ -65,8 +67,8 @@ ChannelRef names a channel. The bot may be empty when the calling key's grants n
 
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `bot` | `1` | `string` | — |
-| `channel_id` | `2` | `uint64` | — |
+| `bot` | `1` | `string` | Configured bot name; may be empty when grants cover exactly one bot. |
+| `channel_id` | `2` | `uint64` | Discord parent channel snowflake. |
 
 ### `ThreadRef`
 
@@ -74,38 +76,46 @@ ThreadRef names a thread. A touched thread has one bot, the one that first touch
 
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `bot` | `1` | `string` | — |
-| `thread_id` | `2` | `uint64` | — |
+| `bot` | `1` | `string` | Configured bot name; optional for touched threads or single-bot keys. |
+| `thread_id` | `2` | `uint64` | Discord thread snowflake. |
 
 ### `Channel`
 
+Channel describes a Discord parent channel covered by the calling key's grants.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `bot` | `1` | `string` | — |
-| `server_id` | `2` | `uint64` | — |
-| `server_name` | `3` | `string` | — |
-| `channel_id` | `4` | `uint64` | — |
-| `name` | `5` | `string` | — |
+| `bot` | `1` | `string` | Configured bot name that can access this channel. |
+| `server_id` | `2` | `uint64` | Discord guild (server) snowflake. |
+| `server_name` | `3` | `string` | Discord guild display name. |
+| `channel_id` | `4` | `uint64` | Discord channel snowflake. |
+| `name` | `5` | `string` | Discord channel name. |
 | `type` | `6` | `uint32` | Discord's channel type: 0 text, 5 announcement, 15 forum, 16 media. |
 | `tags` | `7` | `repeated ForumTag` | The tags a forum or media channel offers for posts. |
 | `requires_tag` | `8` | `bool` | Whether a post in this forum or media channel needs at least one tag. |
 
 ### `ForumTag`
 
+ForumTag is an available tag on a forum or media channel.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `id` | `1` | `uint64` | — |
-| `name` | `2` | `string` | — |
+| `id` | `1` | `uint64` | Discord forum tag snowflake. |
+| `name` | `2` | `string` | Tag display name. |
 
 ### `ListChannelsRequest`
+
+ListChannelsRequest requests all granted postable channels for the calling key.
 
 Empty message (no fields).
 
 ### `ListChannelsResponse`
 
+ListChannelsResponse returns the granted channels visible to the calling key.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `channels` | `1` | `repeated Channel` | — |
+| `channels` | `1` | `repeated Channel` | Granted channels whose type accepts posts. |
 
 ### `Content`
 
@@ -115,31 +125,37 @@ Content is what a post's first message or a reply carries. At least one of text,
 | --- | --- | --- | --- |
 | `text` | `1` | `string` | Discord markdown. At most 2000 characters, or 4096 with a persona. |
 | `mention_user_ids` | `2` | `repeated uint64` | Users and roles to mention. The service writes each mention at the start of the message content and allows exactly these in allowed_mentions; everyone and here are never allowed. |
-| `mention_role_ids` | `3` | `repeated uint64` | — |
+| `mention_role_ids` | `3` | `repeated uint64` | Discord role snowflakes to mention and allow in allowed_mentions. |
 | `embeds` | `4` | `repeated google.protobuf.Struct` | Discord embed objects, as Discord's API defines them. At most 10, or 9 with a persona. |
 | `components` | `5` | `repeated google.protobuf.Struct` | Discord top-level component objects, as Discord's API defines them. A list that holds a Components V2 layout component (type 9 or above) is sent with the IS_COMPONENTS_V2 flag and needs empty text, embeds, poll and persona. |
-| `poll` | `6` | `PollCreate` | — |
+| `poll` | `6` | `PollCreate` | Optional poll to create with the message (sent as a second message on forum/media posts). |
 | `files` | `7` | `repeated File` | At most 10 files. |
 | `persona` | `8` | `Persona` | When set, the text becomes the description of a leading embed whose author is the persona. |
 
 ### `PollCreate`
+
+PollCreate defines a Discord poll attached to a post or reply.
 
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
 | `question` | `1` | `string` | At most 300 characters. |
 | `answers` | `2` | `repeated string` | 1 to 10 answers of at most 55 characters each. |
 | `duration_hours` | `3` | `uint32` | 1 to 768; zero means 24. |
-| `allow_multiselect` | `4` | `bool` | — |
+| `allow_multiselect` | `4` | `bool` | Whether voters may select multiple answers. |
 
 ### `File`
+
+File is a binary file attachment uploaded with a post or reply.
 
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
 | `name` | `1` | `string` | The file name Discord shows; the attachment's URL ends with it. |
-| `data` | `2` | `bytes` | — |
+| `data` | `2` | `bytes` | Raw file bytes; total encoded request must fit within 64 MiB. |
 | `description` | `3` | `string` | Alt text, at most 1024 characters. |
 
 ### `Persona`
+
+Persona configures the author block of a leading embed on a sent message.
 
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
@@ -148,19 +164,23 @@ Content is what a post's first message or a reply carries. At least one of text,
 
 ### `PostRequest`
 
+PostRequest creates a new thread in a granted channel.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `channel` | `1` | `ChannelRef` | — |
+| `channel` | `1` | `ChannelRef` | Target parent channel reference. |
 | `title` | `2` | `string` | The thread's name: 1 to 100 characters. |
 | `tags` | `3` | `repeated string` | Forum tags by name or by snowflake in decimal, for forum and media channels only; at most 5. |
-| `content` | `4` | `Content` | — |
+| `content` | `4` | `Content` | Message content for the new thread's starter message. |
 | `nonce` | `5` | `string` | The client's identifier for this send: 1 to 25 letters and digits, unique per send for its key. A repeat with the same key and nonce returns the first send's result, and sends nothing, while that send is in flight or the event stream holds a message it published; otherwise it sends. The nonce travels on the published messages with the key's fingerprint, so the client recognises its own messages by the two together. |
 
 ### `PostResponse`
 
+PostResponse returns the created thread, published message, and starting cursor position.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `thread` | `1` | `Thread` | — |
+| `thread` | `1` | `Thread` | Created thread metadata. |
 | `message` | `2` | `Activity` | The thread's first message, as published. |
 | `position` | `3` | `StreamPosition` | Where a cursor starts for the session that posted: the newest position the service's activity index held before the send called Discord, so everything published during the send is after it. |
 | `poll_message` | `4` | `Activity` | In a forum or media channel, the poll, sent as the thread's second message because Discord drops a poll from a forum post's starter. |
@@ -168,19 +188,23 @@ Content is what a post's first message or a reply carries. At least one of text,
 
 ### `ReplyRequest`
 
+ReplyRequest sends a message into an existing thread in a granted channel.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `thread` | `1` | `ThreadRef` | — |
-| `content` | `2` | `Content` | — |
+| `thread` | `1` | `ThreadRef` | Target thread reference. |
+| `content` | `2` | `Content` | Message content to send. |
 | `reply_to_message_id` | `3` | `uint64` | When set, the reply is a Discord reply to this message in the thread. |
 | `nonce` | `4` | `string` | As PostRequest.nonce. The service also sends Discord a nonce derived from it and the key's fingerprint, with enforce_nonce, so a repeat that Discord still remembers returns the first message. |
 
 ### `ReplyResponse`
 
+ReplyResponse returns the thread metadata, published reply, and starting cursor position.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `thread` | `1` | `Thread` | — |
-| `message` | `2` | `Activity` | — |
+| `thread` | `1` | `Thread` | Target thread metadata. |
+| `message` | `2` | `Activity` | Published reply message activity. |
 | `position` | `3` | `StreamPosition` | As PostResponse.position. |
 
 ### `StreamPosition`
@@ -189,44 +213,52 @@ StreamPosition is a place in the event stream. The epoch names the stream's gene
 
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `epoch` | `1` | `uint64` | — |
-| `sequence` | `2` | `uint64` | — |
+| `epoch` | `1` | `uint64` | Stream generation identifier (Unix nanoseconds). |
+| `sequence` | `2` | `uint64` | JetStream stream sequence number within this epoch. |
 
 ### `Thread`
 
+Thread describes a Discord thread and its deck touch status.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `bot` | `1` | `string` | — |
-| `server_id` | `2` | `uint64` | — |
+| `bot` | `1` | `string` | Configured bot name owning or accessing the thread. |
+| `server_id` | `2` | `uint64` | Discord guild (server) snowflake. |
 | `channel_id` | `3` | `uint64` | The thread's parent channel. |
-| `thread_id` | `4` | `uint64` | — |
-| `name` | `5` | `string` | — |
-| `archived` | `6` | `bool` | — |
-| `locked` | `7` | `bool` | — |
-| `last_message_id` | `8` | `uint64` | — |
+| `thread_id` | `4` | `uint64` | Discord thread snowflake. |
+| `name` | `5` | `string` | Thread title. |
+| `archived` | `6` | `bool` | Whether the thread is currently archived in Discord. |
+| `locked` | `7` | `bool` | Whether the thread is locked in Discord. |
+| `last_message_id` | `8` | `uint64` | Snowflake of the thread's most recent message in Discord, if known. |
 | `created_by_deck` | `9` | `bool` | Whether deck created the thread. |
 | `touched` | `10` | `bool` | Whether the calling key touched the thread. |
-| `url` | `11` | `string` | `https://discord.com/channels/<server` id>/<thread id> |
+| `url` | `11` | `string` | Thread URL in the form `https://discord.com/channels/<server id>/<thread id>`. |
 
 ### `GetThreadRequest`
 
+GetThreadRequest retrieves metadata for a thread in a granted channel.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `thread` | `1` | `ThreadRef` | — |
+| `thread` | `1` | `ThreadRef` | Target thread reference. |
 
 ### `GetThreadResponse`
 
+GetThreadResponse returns metadata for the requested thread.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `thread` | `1` | `Thread` | — |
+| `thread` | `1` | `Thread` | Thread metadata. |
 
 ### `ListHistoryRequest`
 
+ListHistoryRequest reads historical messages directly from Discord.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `thread` | `1` | `ThreadRef` | — |
+| `thread` | `1` | `ThreadRef` | Target thread reference. |
 | `after_id` | `2` | `uint64` | At most one of after_id and before_id. With neither, the newest messages. |
-| `before_id` | `3` | `uint64` | — |
+| `before_id` | `3` | `uint64` | Return messages older than this message snowflake; mutually exclusive with after_id. |
 | `limit` | `4` | `uint32` | 1 to 100; zero means 50. |
 
 ### `ListHistoryResponse`
@@ -242,15 +274,17 @@ Cursor is a session's read position in one thread: the stream position of the ne
 
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `thread_id` | `1` | `uint64` | — |
-| `after` | `2` | `StreamPosition` | — |
+| `thread_id` | `1` | `uint64` | Discord thread snowflake. |
+| `after` | `2` | `StreamPosition` | Exclusive lower bound in the event stream. |
 
 ### `ThreadCount`
 
+ThreadCount summarizes unread activity and retention status for one cursor.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `thread_id` | `1` | `uint64` | — |
-| `state` | `2` | `ThreadState` | — |
+| `thread_id` | `1` | `uint64` | Discord thread snowflake. |
+| `state` | `2` | `ThreadState` | Calling key's touch and grant status for this thread. |
 | `count` | `3` | `uint32` | Activity after the cursor that counts, the calling key's own messages included; zero unless the state is touched. |
 | `own` | `4` | `repeated OwnMessage` | One entry per counted copy of a deck-sent message: every counted index entry with sender_key and nonce, whichever key or name sent it. |
 | `horizon_passed` | `5` | `bool` | Whether the stream no longer holds everything published after the cursor: the cursor is from another epoch, or the stream's oldest message is later than the cursor. Older activity is then read with ListHistory. |
@@ -261,49 +295,61 @@ OwnMessage is one counted copy of a deck-sent message, from any key/name. The cl
 
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `id` | `1` | `uint64` | — |
-| `nonce` | `2` | `string` | — |
+| `id` | `1` | `uint64` | Discord message snowflake. |
+| `nonce` | `2` | `string` | Client send nonce attached to the published message. |
 | `sender_key` | `3` | `string` | The SHA256 fingerprint of the key that sent this message, as on Activity.sender_key; it is not the caller's current fingerprint. |
 
 ### `CountUnreadRequest`
 
+CountUnreadRequest requests unread counts for a set of thread cursors.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `cursors` | `1` | `repeated Cursor` | — |
+| `cursors` | `1` | `repeated Cursor` | Cursors to evaluate against the in-memory activity index. |
 
 ### `CountUnreadResponse`
 
+CountUnreadResponse returns per-thread unread counts and own-send markers.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `threads` | `1` | `repeated ThreadCount` | — |
+| `threads` | `1` | `repeated ThreadCount` | One entry per requested cursor. |
 
 ### `ListUnreadRequest`
 
+ListUnreadRequest fetches unread activity across a set of thread cursors.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `cursors` | `1` | `repeated Cursor` | — |
+| `cursors` | `1` | `repeated Cursor` | Cursors defining the lower bound per thread. |
 | `limit` | `2` | `uint32` | At most this many activities across all threads, in stream order; zero means 500. |
 
 ### `ListUnreadResponse`
 
+ListUnreadResponse returns unread activity and the cursor position it is complete through.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `activity` | `1` | `repeated Activity` | — |
+| `activity` | `1` | `repeated Activity` | Unread activities in stream order, oldest first. |
 | `threads` | `2` | `repeated ThreadCount` | Each cursor's thread, with its count before this list. |
 | `more` | `3` | `bool` | Whether unread activity remains beyond the limit. |
 | `through` | `4` | `StreamPosition` | The position through which this response is complete for its threads: the last listed activity's when `more` is set, otherwise the stream's last position when the list was taken. Every activity's sequence in this response has this epoch. A client that marks read moves each cursor here. |
 
 ### `ListenRequest`
 
+ListenRequest subscribes to unread and live activity for a set of thread cursors.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `cursors` | `1` | `repeated Cursor` | — |
+| `cursors` | `1` | `repeated Cursor` | Cursors defining the starting point per thread. |
 
 ### `ListenResponse`
 
+ListenResponse carries one batch of unread or newly published activity.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `activity` | `1` | `repeated Activity` | — |
+| `activity` | `1` | `repeated Activity` | Activities in stream order. |
 | `threads` | `2` | `repeated ThreadCount` | Set on the first response only. |
 | `through` | `3` | `StreamPosition` | As ListUnreadResponse.through, for this response. |
 
@@ -314,70 +360,80 @@ Activity is one new thing in a touched thread, and the payload of every event on
 | Field | Number | Type | Oneof | Description |
 | --- | --- | --- | --- | --- |
 | `id` | `1` | `uint64` | — | The message's or interaction's snowflake, or for a poll vote one the service makes from the millisecond it received the vote. |
-| `time` | `2` | `google.protobuf.Timestamp` | — | — |
+| `time` | `2` | `google.protobuf.Timestamp` | — | UTC timestamp when the activity occurred. |
 | `bot` | `3` | `string` | — | The name of the bot whose thread this is. |
-| `server_id` | `4` | `uint64` | — | — |
+| `server_id` | `4` | `uint64` | — | Discord guild (server) snowflake. |
 | `channel_id` | `5` | `uint64` | — | The thread's parent channel. |
-| `thread_id` | `6` | `uint64` | — | — |
-| `author` | `7` | `User` | — | — |
+| `thread_id` | `6` | `uint64` | — | Discord thread snowflake. |
+| `author` | `7` | `User` | — | Discord user or webhook that authored the activity. |
 | `sent_by` | `8` | `string` | — | The name of the client key that sent the message through deck; empty for everything deck did not send. |
 | `sender_key` | `15` | `string` | — | The SHA256 fingerprint of that key, as `ssh-keygen -l` prints it, which the client computes from its own key before it sends. |
-| `message` | `10` | `Message` | `kind` | — |
-| `component` | `11` | `ComponentUse` | `kind` | — |
-| `poll_vote` | `12` | `PollVote` | `kind` | — |
+| `message` | `10` | `Message` | `kind` | Message payload when this activity is a Discord message. |
+| `component` | `11` | `ComponentUse` | `kind` | Component interaction payload when a button or select menu was used. |
+| `poll_vote` | `12` | `PollVote` | `kind` | Poll vote payload when a vote was added or removed. |
 | `sequence` | `13` | `uint64` | — | The activity's sequence in the event stream, set in API responses for activity the stream holds. Zero, and so absent, in event payloads, where the stream's own metadata carries it. |
 | `nonce` | `14` | `string` | — | The client's nonce for a message deck sent; empty for everything else. A message is a session's own when its sender_key and nonce match a send the session recorded. |
 
 ### `User`
 
+User identifies the Discord user or webhook behind an activity.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `id` | `1` | `uint64` | — |
-| `username` | `2` | `string` | — |
+| `id` | `1` | `uint64` | Discord user or webhook snowflake. |
+| `username` | `2` | `string` | Discord username (may be empty on poll votes when not in cache). |
 | `display_name` | `3` | `string` | The user's global display name, when set. |
-| `bot` | `4` | `bool` | — |
+| `bot` | `4` | `bool` | Whether the author is a Discord bot. |
 | `webhook_id` | `5` | `uint64` | Set when a webhook sent the message; the user is then the webhook. |
 
 ### `Message`
 
+Message carries the fields of a Discord message activity.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
 | `type` | `1` | `uint32` | Discord's message type: 0 default, 19 reply, 46 poll result, and the system types. |
-| `content` | `2` | `string` | — |
-| `embeds` | `3` | `repeated google.protobuf.Struct` | — |
-| `components` | `4` | `repeated google.protobuf.Struct` | — |
-| `attachments` | `5` | `repeated Attachment` | — |
-| `poll` | `6` | `Poll` | — |
-| `reply_to_message_id` | `7` | `uint64` | — |
-| `mention_user_ids` | `8` | `repeated uint64` | — |
-| `mention_role_ids` | `9` | `repeated uint64` | — |
+| `content` | `2` | `string` | Message text in Discord markdown. |
+| `embeds` | `3` | `repeated google.protobuf.Struct` | Discord embed objects attached to the message. |
+| `components` | `4` | `repeated google.protobuf.Struct` | Discord top-level component objects attached to the message. |
+| `attachments` | `5` | `repeated Attachment` | Files attached to the message. |
+| `poll` | `6` | `Poll` | Poll attached to the message, if any. |
+| `reply_to_message_id` | `7` | `uint64` | Referenced message snowflake for Discord replies. |
+| `mention_user_ids` | `8` | `repeated uint64` | Snowflakes of explicitly mentioned users. |
+| `mention_role_ids` | `9` | `repeated uint64` | Snowflakes of explicitly mentioned roles. |
 
 ### `Attachment`
 
+Attachment describes a file attached to a Discord message.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `id` | `1` | `uint64` | — |
-| `filename` | `2` | `string` | — |
-| `content_type` | `3` | `string` | — |
-| `size` | `4` | `uint64` | — |
+| `id` | `1` | `uint64` | Discord attachment snowflake. |
+| `filename` | `2` | `string` | Original filename. |
+| `content_type` | `3` | `string` | MIME media type reported by Discord. |
+| `size` | `4` | `uint64` | File size in bytes. |
 | `url` | `5` | `string` | Discord's CDN URL. In an event it is the URL Discord gave when the message arrived, which expires; the API returns a current one. |
-| `description` | `6` | `string` | — |
+| `description` | `6` | `string` | Optional alt text description. |
 
 ### `Poll`
 
+Poll describes a Discord poll attached to a message.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `question` | `1` | `string` | — |
-| `answers` | `2` | `repeated PollAnswer` | — |
-| `expires_at` | `3` | `google.protobuf.Timestamp` | — |
-| `allow_multiselect` | `4` | `bool` | — |
+| `question` | `1` | `string` | Poll question text. |
+| `answers` | `2` | `repeated PollAnswer` | Poll answer choices. |
+| `expires_at` | `3` | `google.protobuf.Timestamp` | UTC timestamp when the poll expires. |
+| `allow_multiselect` | `4` | `bool` | Whether voters may select multiple answers. |
 
 ### `PollAnswer`
 
+PollAnswer is one answer choice on a Discord poll.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `answer_id` | `1` | `uint32` | — |
-| `text` | `2` | `string` | — |
+| `answer_id` | `1` | `uint32` | 1-based answer identifier referenced by PollVote.answer_id. |
+| `text` | `2` | `string` | Answer display text. |
 
 ### `ComponentUse`
 
@@ -386,14 +442,16 @@ ComponentUse is a person pressing a button or choosing from a select menu on a m
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
 | `message_id` | `1` | `uint64` | The message that holds the component. |
-| `custom_id` | `2` | `string` | — |
+| `custom_id` | `2` | `string` | Developer-defined identifier of the interactive component. |
 | `component_type` | `3` | `uint32` | Discord's component type: 2 button, 3 string select, 5 user select, 6 role select, 7 mentionable select, 8 channel select. |
 | `values` | `4` | `repeated string` | The chosen values of a select menu, as Discord sends them. |
 
 ### `PollVote`
 
+PollVote records a vote added to or removed from a Discord poll answer.
+
 | Field | Number | Type | Description |
 | --- | --- | --- | --- |
-| `message_id` | `1` | `uint64` | — |
-| `answer_id` | `2` | `uint32` | — |
+| `message_id` | `1` | `uint64` | Snowflake of the message holding the poll. |
+| `answer_id` | `2` | `uint32` | 1-based identifier of the poll answer voted on. |
 | `removed` | `3` | `bool` | Whether the vote was removed rather than added. |

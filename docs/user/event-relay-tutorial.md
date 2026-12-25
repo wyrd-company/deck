@@ -7,7 +7,7 @@ product: deck
 
 In this tutorial we validate a published `deck` activity event against the published JSON Schema, seed a local SQLite affinity store with synthetic data, resolve events to local session identifiers with `deck resolve --event - --json`, confirm that a session's own message is filtered out, and test a small relay script. Everything runs locally and offline without touching Discord or a live service.
 
-Before we start, install `deck` ([Install deck](install.md)) and have Python 3 with `jsonschema` (or `uv`) and `sqlite3` available on your machine.
+Before we start, install `deck` ([Install deck](install.md)) and have Python 3 and `uv` available on your machine.
 
 ## Download the schema and sample events
 
@@ -49,7 +49,7 @@ We see both sample payloads validate cleanly against the published JSON Schema a
 
 ## Create a minimal client config and synthetic store
 
-`deck resolve` reads only the client configuration's `store.path` and opens the SQLite database read-only; it never contacts OpenBao or a `deck` service. Now we create a local `client.yml` pointing at `./deck.db` (replace `<tutorial-dir>` with the absolute output of `pwd`):
+`deck resolve` reads only the client configuration's `store.path` and opens the SQLite database read-only; it never contacts OpenBao or a `deck` service. Now we create a local `client.yml` pointing at `./deck.db`:
 
 ```sh
 cat <<EOF > client.yml

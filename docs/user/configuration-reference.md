@@ -23,7 +23,7 @@ Every application setting comes from a single YAML document of at most 1 MiB. Lo
 | CLI `--config PATH` | Yes (highest precedence for file path) | Selects the YAML configuration file explicitly. |
 | Default client file | Yes | `.config/deck/config.yml` under the home recorded in the OS user database (`/etc/passwd` on Linux; directory service on macOS). Fails naming the UID when no entry exists. |
 | Default service file | Yes | `/etc/deck/config.yml`. |
-| Environment variables | Only `session.variables` | `deck` reads **no** `DECK_*`, `VAULT_*`, `BAO_*`, HTTP proxy, `HOME`, `USER`, or `XDG_CONFIG_HOME` variables. Only the variable names explicitly listed in `session.variables` are read for session identity. |
+| Environment variables | Only `session.variables` | `deck` reads **no** `DECK_*`, `VAULT_*`, `BAO_*`, `HOME`, `USER`, or `XDG_CONFIG_HOME` variables, and disables HTTP proxy variables on its OpenBao/Vault and Discord REST HTTP clients (note: the service's Discord gateway WebSocket currently uses disgo's default dialer, which honors `HTTPS_PROXY`/`HTTP_PROXY`). Only variable names explicitly listed in `session.variables` are read for session identity. |
 | Per-command CLI overrides | Narrow set only | `--session NAME=VALUE` overrides `session.variables`; `--persona`/`--no-persona` overrides `default_persona`; positional `CHANNEL` on `deck post` overrides `channels.default`. No other configuration fields have CLI flags. |
 | Project-local config / admin policy | No | Not supported; configuration lives only in the selected YAML file. |
 
@@ -33,39 +33,39 @@ Schema `$id`: `https://wyrd.foo/deck/schemas/client-configuration.json` (JSON Sc
 
 | Field | Type | Required | Default | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
-| `service` | object | Yes | — | — | — |
+| `service` | object | Yes | — | — | Connection and host-key pinning settings for the deck service. |
 | `service.address` | string | Yes | — | pattern `^[^\s/]+:[0-9]{1,5}$` | host:port of the service's SSH listener. |
 | `service.host_key` | string (`$defs/authorized_key`) | Yes | — | pattern `^ssh-ed25519 [A-Za-z0-9+/]+={0,2}( .*)?$` | The service's host key; the client refuses any other. |
 | `service.timeout` | string (`$defs/duration`) | No | `15s` | pattern `^([0-9]+(\.[0-9]+)?(ns\|us\|µs\|ms\|s\|m\|h))+$` | Bounds connecting and each call other than listen. Default 15s. |
 | `vault` | object (`$defs/vault`) | Yes | — | — | How deck reaches OpenBao or Vault. deck reads no `BAO_*` or `VAULT_*` environment variable. |
 | `vault.address` | string | Yes | — | pattern `^(unix:///.+\|https://[^/@\s]+/?\|http://(127\.[0-9]+\.[0-9]+\.[0-9]+\|localhost\|\[::1\])(:[0-9]+)?/?)$` | `unix:///path` for a local socket, `https://host:port`, or http:// on a loopback host only; never with user information. |
-| `vault.namespace` | string | No | — | min length 1 | — |
+| `vault.namespace` | string | No | — | min length 1 | Optional OpenBao or Vault Enterprise namespace sent in X-Vault-Namespace. |
 | `vault.ca_file` | string (`$defs/absolute_path`) | No | — | pattern `^/` | A PEM bundle for an https address with a private CA. |
 | `vault.timeout` | string (`$defs/duration`) | No | `10s` | pattern `^([0-9]+(\.[0-9]+)?(ns\|us\|µs\|ms\|s\|m\|h))+$` | Bounds the login and each request. Default 10s. |
 | `vault.auth` | object | No | — | at most 1 property | At most one method. Without auth, requests carry no token, for a socket or agent that injects its own. |
 | `vault.auth.token_file` | string (`$defs/absolute_path`) | No | — | pattern `^/` | A file holding a token, read at start and trimmed. |
-| `vault.auth.approle` | object | No | — | — | — |
-| `vault.auth.approle.mount` | string | No | `approle` | pattern `^[A-Za-z0-9._-]+$` | Default approle. |
-| `vault.auth.approle.role_id` | string | Yes | — | min length 1 | — |
-| `vault.auth.approle.secret_id_file` | string (`$defs/absolute_path`) | Yes | — | pattern `^/` | — |
+| `vault.auth.approle` | object | No | — | — | AppRole authentication; logs in at start and revokes the login token on close. |
+| `vault.auth.approle.mount` | string | No | `approle` | pattern `^[A-Za-z0-9._-]+$` | AppRole auth mount path. Default approle. |
+| `vault.auth.approle.role_id` | string | Yes | — | min length 1 | AppRole role_id value. |
+| `vault.auth.approle.secret_id_file` | string (`$defs/absolute_path`) | Yes | — | pattern `^/` | Absolute path to a file containing the AppRole secret_id. |
 | `key` | object | Yes | — | — | The Transit key that is this client's identity. Its type is ed25519. |
 | `key.mount` | string | No | `transit` | pattern `^[A-Za-z0-9._/-]+$` | The Transit mount. Default transit. |
-| `key.name` | string | Yes | — | pattern `^[A-Za-z0-9._-]+$` | — |
-| `session` | object | No | — | — | — |
-| `session.variables` | array of string | No | `[]` (none) | unique items; item pattern `^[A-Za-z_][A-Za-z0-9_]*$` | Environment variables that identify the session, in order of preference. Default none. |
-| `store` | object | No | — | — | — |
-| `store.path` | string (`$defs/absolute_path`) | No | `deck.db` beside the config file | pattern `^/` | The local store. Default deck.db in the configuration file's directory. |
-| `channels` | object | No | — | — | — |
+| `key.name` | string | Yes | — | pattern `^[A-Za-z0-9._-]+$` | Name of the ed25519 key in the Transit engine. |
+| `session` | object | No | — | — | Ambient session identification settings. |
+| `session.variables` | array of string | No | `[]` | unique items; item pattern `^[A-Za-z_][A-Za-z0-9_]*$` | Environment variables that identify the session, in order of preference. Default none. |
+| `store` | object | No | — | — | Local SQLite affinity, cursor, and send-record store settings. |
+| `store.path` | string (`$defs/absolute_path`) | No | — | pattern `^/` | The local store. Default deck.db in the configuration file's directory. |
+| `channels` | object | No | — | — | Default channel and local allow/deny filters narrowing service grants. |
 | `channels.default` | string (`$defs/channel_reference`) | No | — | pattern `^(([a-z0-9][a-z0-9-]{0,62}/)?[1-9][0-9]{0,19}\|[a-z0-9][a-z0-9-]{0,62})$` | The channel deck post uses when none is given. |
 | `channels.allow` | array of string (`$defs/channel_reference`) | No | — | item pattern `^(([a-z0-9][a-z0-9-]{0,62}/)?[1-9][0-9]{0,19}\|[a-z0-9][a-z0-9-]{0,62})$` | When present, the only channels this client posts to or reads from. |
 | `channels.deny` | array of string (`$defs/channel_reference`) | No | — | item pattern `^(([a-z0-9][a-z0-9-]{0,62}/)?[1-9][0-9]{0,19}\|[a-z0-9][a-z0-9-]{0,62})$` | Channels this client never posts to or reads from. Deny wins over allow. |
-| `aliases` | object | No | — | — | — |
-| `aliases.channels` | map<name, string> | No | — | keys `$defs/name` (pattern `^[a-z0-9][a-z0-9-]{0,62}$`); value pattern `^([a-z0-9][a-z0-9-]{0,62}/)?[1-9][0-9]{0,19}$` | — |
-| `aliases.users` | map<name, string (`$defs/snowflake`)> | No | — | keys `$defs/name` (pattern `^[a-z0-9][a-z0-9-]{0,62}$`); value pattern `^[1-9][0-9]{0,19}$` | — |
-| `aliases.roles` | map<name, string (`$defs/snowflake`)> | No | — | keys `$defs/name` (pattern `^[a-z0-9][a-z0-9-]{0,62}$`); value pattern `^[1-9][0-9]{0,19}$` | — |
-| `personas` | map<name, object> | No | — | keys `$defs/name` (pattern `^[a-z0-9][a-z0-9-]{0,62}$`) | — |
-| `personas.<name>.name` | string | Yes | — | min length 1; max length 256 | — |
-| `personas.<name>.icon_url` | string | No | — | pattern `^https?://` | — |
+| `aliases` | object | No | — | — | Friendly names mapped to Discord channel, user, and role IDs. |
+| `aliases.channels` | map<name, string> | No | — | keys `$defs/name` (pattern `^[a-z0-9][a-z0-9-]{0,62}$`); value pattern `^([a-z0-9][a-z0-9-]{0,62}/)?[1-9][0-9]{0,19}$` | Map of channel alias names to [<bot>/]<snowflake> references. |
+| `aliases.users` | map<name, string (`$defs/snowflake`)> | No | — | keys `$defs/name` (pattern `^[a-z0-9][a-z0-9-]{0,62}$`); value pattern `^[1-9][0-9]{0,19}$` | Map of user alias names to Discord user snowflakes for --mention. |
+| `aliases.roles` | map<name, string (`$defs/snowflake`)> | No | — | keys `$defs/name` (pattern `^[a-z0-9][a-z0-9-]{0,62}$`); value pattern `^[1-9][0-9]{0,19}$` | Map of role alias names to Discord role snowflakes for --mention-role. |
+| `personas` | map<name, object> | No | — | keys `$defs/name` (pattern `^[a-z0-9][a-z0-9-]{0,62}$`) | Named embed-author personas selectable via --persona or default_persona. |
+| `personas.<name>.name` | string | Yes | — | min length 1; max length 256 | Display name shown as the leading embed author. |
+| `personas.<name>.icon_url` | string | No | — | pattern `^https?://` | Optional HTTP or HTTPS icon URL shown beside the embed author name. |
 | `default_persona` | string (`$defs/name`) | No | — | pattern `^[a-z0-9][a-z0-9-]{0,62}$` | A persona every post and reply uses unless told otherwise. |
 
 ### Client cross-field validation rules
@@ -83,58 +83,58 @@ Schema `$id`: `https://wyrd.foo/deck/schemas/service-configuration.json` (JSON S
 
 | Field | Type | Required | Default | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
-| `listen` | object | No | — | — | — |
+| `listen` | object | No | — | — | Network listeners for SSH client connections and HTTP health checks. |
 | `listen.ssh` | string | No | `:2222` | pattern `^[^\s/]*:[0-9]{1,5}$` | The SSH listener. Default :2222. |
 | `listen.health` | string | No | `:8080` | pattern `^[^\s/]*:[0-9]{1,5}$` | The HTTP healthcheck listener. Default :8080. |
 | `vault` | object (`$defs/vault`) | Yes | — | — | How deck reaches OpenBao or Vault. deck reads no `BAO_*` or `VAULT_*` environment variable. |
 | `vault.address` | string | Yes | — | pattern `^(unix:///.+\|https://[^/@\s]+/?\|http://(127\.[0-9]+\.[0-9]+\.[0-9]+\|localhost\|\[::1\])(:[0-9]+)?/?)$` | `unix:///path` for a local socket, `https://host:port`, or http:// on a loopback host only; never with user information. |
-| `vault.namespace` | string | No | — | min length 1 | — |
+| `vault.namespace` | string | No | — | min length 1 | Optional OpenBao or Vault Enterprise namespace sent in X-Vault-Namespace. |
 | `vault.ca_file` | string (`$defs/absolute_path`) | No | — | pattern `^/` | A PEM bundle for an https address with a private CA. |
 | `vault.timeout` | string (`$defs/duration`) | No | `10s` | pattern `^([0-9]+(\.[0-9]+)?(ns\|us\|µs\|ms\|s\|m\|h))+$` | Bounds the login and each request. Default 10s. |
 | `vault.auth` | object | No | — | at most 1 property | At most one method. Without auth, requests carry no token, for a socket or agent that injects its own. |
 | `vault.auth.token_file` | string (`$defs/absolute_path`) | No | — | pattern `^/` | A file holding a token, read at start and trimmed. |
-| `vault.auth.approle` | object | No | — | — | — |
-| `vault.auth.approle.mount` | string | No | `approle` | pattern `^[A-Za-z0-9._-]+$` | Default approle. |
-| `vault.auth.approle.role_id` | string | Yes | — | min length 1 | — |
-| `vault.auth.approle.secret_id_file` | string (`$defs/absolute_path`) | Yes | — | pattern `^/` | — |
+| `vault.auth.approle` | object | No | — | — | AppRole authentication; logs in at start and revokes the login token on close. |
+| `vault.auth.approle.mount` | string | No | `approle` | pattern `^[A-Za-z0-9._-]+$` | AppRole auth mount path. Default approle. |
+| `vault.auth.approle.role_id` | string | Yes | — | min length 1 | AppRole role_id value. |
+| `vault.auth.approle.secret_id_file` | string (`$defs/absolute_path`) | Yes | — | pattern `^/` | Absolute path to a file containing the AppRole secret_id. |
 | `vault.kv_mount` | string | No | `secret` | pattern `^[A-Za-z0-9._-]+$` | The KV v2 mount for references that name none. Default secret. |
 | `host_key` | object (`$defs/kv_reference`) | Yes | — | — | An OpenSSH private key of type ed25519, the service's SSH host key. |
-| `host_key.mount` | string | No | `vault.kv_mount` | pattern `^[A-Za-z0-9._-]+$` | The KV v2 mount; defaults to vault.kv_mount. |
+| `host_key.mount` | string | No | — | pattern `^[A-Za-z0-9._-]+$` | The KV v2 mount; defaults to vault.kv_mount. |
 | `host_key.path` | string | Yes | — | pattern `^[^/].*[^/]$\|^[^/]$` | The secret's path under the mount, with no leading or trailing slash. |
-| `host_key.field` | string | Yes | — | min length 1 | — |
-| `nats` | object | Yes | — | — | — |
-| `nats.servers` | array of string | Yes | — | min items 1; item pattern `^(nats\|tls\|ws\|wss)://[^/@\s]+(/[^@\s]*)?$` | A NATS server URL with no user information; credentials come from nats.creds. |
+| `host_key.field` | string | Yes | — | min length 1 | Key name within the KV v2 secret data object. |
+| `nats` | object | Yes | — | — | NATS JetStream connection, event stream, and touched-thread registry settings. |
+| `nats.servers` | array of string | Yes | — | min items 1; item pattern `^(nats\|tls\|ws\|wss)://[^/@\s]+(/[^@\s]*)?$` | One or more NATS server URLs without embedded credentials. |
 | `nats.name` | string | No | `deck` | min length 1 | The NATS connection name. Default deck. |
 | `nats.creds` | object (`$defs/kv_reference`) | Yes | — | — | The whole text of a NATS .creds file: the user JWT and its nkey seed. |
-| `nats.creds.mount` | string | No | `vault.kv_mount` | pattern `^[A-Za-z0-9._-]+$` | The KV v2 mount; defaults to vault.kv_mount. |
+| `nats.creds.mount` | string | No | — | pattern `^[A-Za-z0-9._-]+$` | The KV v2 mount; defaults to vault.kv_mount. |
 | `nats.creds.path` | string | Yes | — | pattern `^[^/].*[^/]$\|^[^/]$` | The secret's path under the mount, with no leading or trailing slash. |
-| `nats.creds.field` | string | Yes | — | min length 1 | — |
-| `nats.ca_file` | string (`$defs/absolute_path`) | No | — | pattern `^/` | — |
+| `nats.creds.field` | string | Yes | — | min length 1 | Key name within the KV v2 secret data object. |
+| `nats.ca_file` | string (`$defs/absolute_path`) | No | — | pattern `^/` | Optional PEM CA bundle for NATS TLS connections; setting it enables TLS and adds the bundle to system roots. |
 | `nats.timeout` | string (`$defs/duration`) | No | `10s` | pattern `^([0-9]+(\.[0-9]+)?(ns\|us\|µs\|ms\|s\|m\|h))+$` | Bounds connecting and each JetStream request. Default 10s. |
-| `nats.subject_prefix` | string | No | `deck` | pattern `^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$` | Default deck. |
-| `nats.stream` | object | No | — | — | — |
-| `nats.stream.name` | string | No | `DECK` | pattern `^[A-Za-z0-9_-]+$` | Default DECK. |
+| `nats.subject_prefix` | string | No | `deck` | pattern `^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$` | Leading subject prefix for published events (<prefix>.<server>.<channel>.<thread>). Default deck. |
+| `nats.stream` | object | No | — | — | JetStream activity event stream settings. |
+| `nats.stream.name` | string | No | `DECK` | pattern `^[A-Za-z0-9_-]+$` | JetStream stream name. Default DECK. |
 | `nats.stream.max_age` | string (`$defs/duration`) | No | `168h` | pattern `^([0-9]+(\.[0-9]+)?(ns\|us\|µs\|ms\|s\|m\|h))+$` | How long the stream holds activity. Default 168h. |
-| `nats.stream.duplicate_window` | string (`$defs/duration`) | No | `2m` | pattern `^([0-9]+(\.[0-9]+)?(ns\|us\|µs\|ms\|s\|m\|h))+$` | Default 2m. |
-| `nats.stream.replicas` | integer | No | `1` | min 1; max 5 | Default 1. |
+| `nats.stream.duplicate_window` | string (`$defs/duration`) | No | `2m` | pattern `^([0-9]+(\.[0-9]+)?(ns\|us\|µs\|ms\|s\|m\|h))+$` | JetStream Nats-Msg-Id deduplication window. Default 2m. |
+| `nats.stream.replicas` | integer | No | `1` | min 1; max 5 | Stream replica count. Default 1. |
 | `nats.stream.manage` | boolean | No | `true` | — | Create the stream at startup when it is missing, and update its settings. Default true. |
-| `nats.threads` | object | No | — | — | — |
+| `nats.threads` | object | No | — | — | JetStream KV bucket settings for the touched-thread registry. |
 | `nats.threads.bucket` | string | No | `deck-threads` | pattern `^[A-Za-z0-9_-]+$` | The key-value bucket of the thread registry. Default deck-threads. |
-| `nats.threads.max_age` | string (`$defs/duration`) | No | Unset (entries stay) | pattern `^([0-9]+(\.[0-9]+)?(ns\|us\|µs\|ms\|s\|m\|h))+$` | When set, the service's hourly sweep deletes a thread entry whose latest touch or publish is older than this. Default unset: entries stay. |
-| `nats.threads.replicas` | integer | No | `1` | min 1; max 5 | Default 1. |
+| `nats.threads.max_age` | string (`$defs/duration`) | No | — | pattern `^([0-9]+(\.[0-9]+)?(ns\|us\|µs\|ms\|s\|m\|h))+$` | When set, the service's hourly sweep deletes a thread entry whose latest touch or publish is older than this. Default unset: entries stay. |
+| `nats.threads.replicas` | integer | No | `1` | min 1; max 5 | Thread registry bucket replica count. Default 1. |
 | `nats.threads.manage` | boolean | No | `true` | — | Create and update the bucket. Default true. |
-| `bots` | array of object | Yes | — | min items 1 | — |
-| `bots[].name` | string (`$defs/name`) | Yes | — | pattern `^[a-z0-9][a-z0-9-]{0,62}$` | A name for a bot, a client key, an alias or a persona: lower-case letters, digits and hyphens, starting with a letter or digit, at most 63 characters. |
+| `bots` | array of object | Yes | — | min items 1 | Configured Discord bots managed by this service. |
+| `bots[].name` | string (`$defs/name`) | Yes | — | pattern `^[a-z0-9][a-z0-9-]{0,62}$` | Unique bot name referenced by client grants and thread metadata. |
 | `bots[].token` | object (`$defs/kv_reference`) | Yes | — | — | The bot token. |
-| `bots[].token.mount` | string | No | `vault.kv_mount` | pattern `^[A-Za-z0-9._-]+$` | The KV v2 mount; defaults to vault.kv_mount. |
+| `bots[].token.mount` | string | No | — | pattern `^[A-Za-z0-9._-]+$` | The KV v2 mount; defaults to vault.kv_mount. |
 | `bots[].token.path` | string | Yes | — | pattern `^[^/].*[^/]$\|^[^/]$` | The secret's path under the mount, with no leading or trailing slash. |
-| `bots[].token.field` | string | Yes | — | min length 1 | — |
-| `keys` | array of object | Yes | — | — | — |
-| `keys[].name` | string (`$defs/name`) | Yes | — | pattern `^[a-z0-9][a-z0-9-]{0,62}$` | A name for a bot, a client key, an alias or a persona: lower-case letters, digits and hyphens, starting with a letter or digit, at most 63 characters. |
-| `keys[].public_key` | string (`$defs/authorized_key`) | Yes | — | pattern `^ssh-ed25519 [A-Za-z0-9+/]+={0,2}( .*)?$` | An ed25519 public key in OpenSSH authorized-keys form; a trailing comment is ignored. |
-| `keys[].grants` | array of object | Yes | — | — | — |
-| `keys[].grants[].bot` | string (`$defs/name`) | Yes | — | pattern `^[a-z0-9][a-z0-9-]{0,62}$` | A name for a bot, a client key, an alias or a persona: lower-case letters, digits and hyphens, starting with a letter or digit, at most 63 characters. |
-| `keys[].grants[].server` | string (`$defs/snowflake`) | Yes | — | pattern `^[1-9][0-9]{0,19}$` | A Discord snowflake in decimal, quoted so YAML keeps it a string. |
+| `bots[].token.field` | string | Yes | — | min length 1 | Key name within the KV v2 secret data object. |
+| `keys` | array of object | Yes | — | — | Authorized client SSH keys and their bot/server/channel grants. |
+| `keys[].name` | string (`$defs/name`) | Yes | — | pattern `^[a-z0-9][a-z0-9-]{0,62}$` | Unique client key name recorded in audit logs and sent_by event metadata. |
+| `keys[].public_key` | string (`$defs/authorized_key`) | Yes | — | pattern `^ssh-ed25519 [A-Za-z0-9+/]+={0,2}( .*)?$` | Client ed25519 public key line from deck config key. |
+| `keys[].grants` | array of object | Yes | — | — | List of bot, server, and parent-channel permissions granted to this key. |
+| `keys[].grants[].bot` | string (`$defs/name`) | Yes | — | pattern `^[a-z0-9][a-z0-9-]{0,62}$` | Name of a configured bot in bots. |
+| `keys[].grants[].server` | string (`$defs/snowflake`) | Yes | — | pattern `^[1-9][0-9]{0,19}$` | Discord guild (server) snowflake this grant applies to. |
 | `keys[].grants[].channels` | array of snowflakes or `["*"]` | Yes | — | min items 1; unique items; item pattern `^[1-9][0-9]{0,19}$` or exact `["*"]` | Channel snowflakes, or ["*"] for every channel in the server. |
 
 ### Service cross-field validation rules
@@ -156,7 +156,7 @@ Both configuration schemas share these identical reusable definitions:
 | `$defs/name` | string | pattern `^[a-z0-9][a-z0-9-]{0,62}$` | A name for a bot, a client key, an alias or a persona: lower-case letters, digits and hyphens, starting with a letter or digit, at most 63 characters. |
 | `$defs/snowflake` | string | pattern `^[1-9][0-9]{0,19}$` | A Discord snowflake in decimal, quoted so YAML keeps it a string. |
 | `$defs/duration` | string | pattern `^([0-9]+(\.[0-9]+)?(ns\|us\|µs\|ms\|s\|m\|h))+$` | A Go duration, such as 10s, 2m or 168h. |
-| `$defs/absolute_path` | string | pattern `^/` | — |
+| `$defs/absolute_path` | string | pattern `^/` | An absolute filesystem path starting with /; relative paths and ~ are rejected. |
 | `$defs/authorized_key` | string | pattern `^ssh-ed25519 [A-Za-z0-9+/]+={0,2}( .*)?$` | An ed25519 public key in OpenSSH authorized-keys form; a trailing comment is ignored. |
 | `$defs/kv_reference` | object | — | A field of a KV version 2 secret in OpenBao or Vault. |
 | `$defs/vault` | object | — | How deck reaches OpenBao or Vault. deck reads no `BAO_*` or `VAULT_*` environment variable. |

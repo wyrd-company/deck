@@ -58,7 +58,7 @@ deck history 1571484634081529857 --limit 50
 deck history 1571484634081529857 --before 1571485045016997890 --limit 25
 ```
 
-`deck history` reads directly from Discord (oldest first, up to `100` messages, default `50`) without touching the thread or changing read cursors. Thread arguments accept `<thread_id>`, `<bot>/<thread_id>`, or a Discord thread URL. Local `channels.allow` and `channels.deny` rules filter every command.
+`deck history` reads directly from Discord (oldest first, up to `100` messages, default `50`) without touching the thread or changing read cursors. Thread arguments accept `<thread_id>`, `<bot>/<thread_id>`, or a Discord thread URL. Local `channels.allow` and `channels.deny` rules filter every client command except `deck resolve`.
 
 In text mode, control characters in titles, author names, and message text are escaped while message line breaks stay indented. Pass `--json` to preserve raw values.
 

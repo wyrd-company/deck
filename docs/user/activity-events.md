@@ -43,27 +43,31 @@ Schema `$id`: `https://wyrd.foo/deck/schemas/activity.json` (JSON Schema Draft 2
 | Field | Type | Required | Constraints | Description |
 | --- | --- | --- | --- | --- |
 | `id` | string (`$defs/snowflake`) | Yes | pattern `^[1-9][0-9]{0,19}$` | The message's or interaction's snowflake, or for a poll vote one the service makes from the millisecond it received the vote. |
-| `time` | string (`$defs/timestamp`) | Yes | pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`; format `date-time` | — |
+| `time` | string (`$defs/timestamp`) | Yes | pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`; format `date-time` | UTC RFC 3339 timestamp when the message, interaction, or vote occurred. |
 | `bot` | string | Yes | pattern `^[a-z0-9][a-z0-9-]{0,62}$` | The name of the bot in the service configuration. |
-| `server_id` | string (`$defs/snowflake`) | Yes | pattern `^[1-9][0-9]{0,19}$` | — |
+| `server_id` | string (`$defs/snowflake`) | Yes | pattern `^[1-9][0-9]{0,19}$` | Discord guild (server) snowflake containing the thread. |
 | `channel_id` | string (`$defs/snowflake`) | Yes | pattern `^[1-9][0-9]{0,19}$` | The thread's parent channel. |
-| `thread_id` | string (`$defs/snowflake`) | Yes | pattern `^[1-9][0-9]{0,19}$` | — |
-| `author` | object (`$defs/user`) | No | — | — |
+| `thread_id` | string (`$defs/snowflake`) | Yes | pattern `^[1-9][0-9]{0,19}$` | Discord thread snowflake where the activity occurred. |
+| `author` | object (`$defs/user`) | No | — | Discord user or webhook that triggered the activity. |
 | `sent_by` | string | No | pattern `^[a-z0-9][a-z0-9-]{0,62}$` | The name of the client key that sent the message through deck. |
 | `sender_key` | string | No | pattern `^SHA256:[A-Za-z0-9+/]{43}$` | The SHA256 fingerprint of the client key that sent the message through deck. |
 | `nonce` | string | No | pattern `^[A-Za-z0-9]{1,25}$` | The client's nonce for a message deck sent, by which the sending session recognises its own message. |
-| `message` | object (`$defs/message`) | No | — | — |
-| `component` | object (`$defs/component`) | No | — | — |
-| `poll_vote` | object (`$defs/poll_vote`) | No | — | — |
+| `message` | object (`$defs/message`) | No | — | Present for message activities (one of message, component, or poll_vote). |
+| `component` | object (`$defs/component`) | No | — | Present for button or select-menu component interaction activities. |
+| `poll_vote` | object (`$defs/poll_vote`) | No | — | Present for poll vote add/remove activities. |
 
 ## Payload definitions (`$defs`)
 
 ### `snowflake`
 
+Discord snowflake encoded as a decimal string.
+
 - **Type:** `string`
 - **Constraints:** pattern `^[1-9][0-9]{0,19}$`
 
 ### `timestamp`
+
+UTC RFC 3339 timestamp ending in Z.
 
 - **Type:** `string`
 - **Constraints:** pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`; format `date-time`
@@ -77,69 +81,81 @@ A Discord API object, as Discord's API defines it.
 
 ### `user`
 
+Author of a message, interaction, or poll vote.
+
 | Field | Type | Required | Constraints | Description |
 | --- | --- | --- | --- | --- |
-| `id` | string (`$defs/snowflake`) | Yes | pattern `^[1-9][0-9]{0,19}$` | — |
-| `username` | string | No | — | — |
-| `display_name` | string | No | — | — |
-| `bot` | boolean | No | — | — |
-| `webhook_id` | string (`$defs/snowflake`) | No | pattern `^[1-9][0-9]{0,19}$` | — |
+| `id` | string (`$defs/snowflake`) | Yes | pattern `^[1-9][0-9]{0,19}$` | Discord user or webhook snowflake. |
+| `username` | string | No | — | Discord username (may be omitted on poll votes when not in the member cache). |
+| `display_name` | string | No | — | User's global display name, when set. |
+| `bot` | boolean | No | — | True when the author is a Discord bot; omitted when false. |
+| `webhook_id` | string (`$defs/snowflake`) | No | pattern `^[1-9][0-9]{0,19}$` | Webhook snowflake when a webhook sent the message. |
 
 ### `message`
 
+Discord message content and rich attachments.
+
 | Field | Type | Required | Constraints | Description |
 | --- | --- | --- | --- | --- |
-| `type` | integer | No | min 1 | Discord's message type; absent means 0, a default message. |
-| `content` | string | No | — | — |
-| `embeds` | array of object (`$defs/discord_object`) | No | — | A Discord API object, as Discord's API defines it. |
-| `components` | array of object (`$defs/discord_object`) | No | — | A Discord API object, as Discord's API defines it. |
-| `attachments` | array of object (`$defs/attachment`) | No | — | — |
-| `poll` | object (`$defs/poll`) | No | — | — |
-| `poll.question` | string | Yes | — | — |
-| `poll.answers` | array of object | Yes | min items 1; max items 10 | — |
-| `poll.answers[].answer_id` | integer | Yes | min 1 | — |
-| `poll.answers[].text` | string | Yes | — | — |
-| `poll.expires_at` | string (`$defs/timestamp`) | No | pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`; format `date-time` | — |
-| `poll.allow_multiselect` | boolean | No | — | — |
-| `reply_to_message_id` | string (`$defs/snowflake`) | No | pattern `^[1-9][0-9]{0,19}$` | — |
-| `mention_user_ids` | array of string (`$defs/snowflake`) | No | item pattern `^[1-9][0-9]{0,19}$` | — |
-| `mention_role_ids` | array of string (`$defs/snowflake`) | No | item pattern `^[1-9][0-9]{0,19}$` | — |
+| `type` | integer | No | min 1 | Discord's message type (19 reply, 46 poll result, and system types); absent means 0, a default message. |
+| `content` | string | No | — | Message text in Discord markdown. |
+| `embeds` | array of object (`$defs/discord_object`) | No | — | Discord embed objects attached to the message. |
+| `components` | array of object (`$defs/discord_object`) | No | — | Discord top-level component objects attached to the message. |
+| `attachments` | array of object (`$defs/attachment`) | No | — | Files attached to the message. |
+| `poll` | object (`$defs/poll`) | No | — | Poll attached to the message, when present. |
+| `poll.question` | string | Yes | — | Poll question text. |
+| `poll.answers` | array of object | Yes | min items 1; max items 10 | Poll answer choices. |
+| `poll.answers[].answer_id` | integer | Yes | min 1 | 1-based answer identifier referenced by poll_vote.answer_id. |
+| `poll.answers[].text` | string | Yes | — | Answer display text. |
+| `poll.expires_at` | string (`$defs/timestamp`) | No | pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`; format `date-time` | UTC RFC 3339 timestamp when the poll closes. |
+| `poll.allow_multiselect` | boolean | No | — | True when voters may select multiple answers; omitted when false. |
+| `reply_to_message_id` | string (`$defs/snowflake`) | No | pattern `^[1-9][0-9]{0,19}$` | Referenced message snowflake for Discord replies. |
+| `mention_user_ids` | array of string (`$defs/snowflake`) | No | item pattern `^[1-9][0-9]{0,19}$` | Snowflakes of users explicitly mentioned in the message. |
+| `mention_role_ids` | array of string (`$defs/snowflake`) | No | item pattern `^[1-9][0-9]{0,19}$` | Snowflakes of roles explicitly mentioned in the message. |
 
 ### `attachment`
 
+File attached to a Discord message.
+
 | Field | Type | Required | Constraints | Description |
 | --- | --- | --- | --- | --- |
-| `id` | string (`$defs/snowflake`) | Yes | pattern `^[1-9][0-9]{0,19}$` | — |
-| `filename` | string | Yes | — | — |
-| `content_type` | string | No | — | — |
-| `size` | string | No | pattern `^[1-9][0-9]*$` | — |
-| `url` | string | Yes | pattern `^https://`; format `uri` | — |
-| `description` | string | No | — | — |
+| `id` | string (`$defs/snowflake`) | Yes | pattern `^[1-9][0-9]{0,19}$` | Discord attachment snowflake. |
+| `filename` | string | Yes | — | Original attachment filename. |
+| `content_type` | string | No | — | MIME media type reported by Discord, when present. |
+| `size` | string | No | pattern `^[1-9][0-9]*$` | Attachment size in bytes as a decimal string. |
+| `url` | string | Yes | pattern `^https://`; format `uri` | Discord CDN URL observed when the event arrived (expires over time; gRPC reads refresh it). |
+| `description` | string | No | — | Optional alt text description of the attachment. |
 
 ### `poll`
 
+Discord poll attached to a message.
+
 | Field | Type | Required | Constraints | Description |
 | --- | --- | --- | --- | --- |
-| `question` | string | Yes | — | — |
-| `answers` | array of object | Yes | min items 1; max items 10 | — |
-| `answers[].answer_id` | integer | Yes | min 1 | — |
-| `answers[].text` | string | Yes | — | — |
-| `expires_at` | string (`$defs/timestamp`) | No | pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`; format `date-time` | — |
-| `allow_multiselect` | boolean | No | — | — |
+| `question` | string | Yes | — | Poll question text. |
+| `answers` | array of object | Yes | min items 1; max items 10 | Poll answer choices. |
+| `answers[].answer_id` | integer | Yes | min 1 | 1-based answer identifier referenced by poll_vote.answer_id. |
+| `answers[].text` | string | Yes | — | Answer display text. |
+| `expires_at` | string (`$defs/timestamp`) | No | pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`; format `date-time` | UTC RFC 3339 timestamp when the poll closes. |
+| `allow_multiselect` | boolean | No | — | True when voters may select multiple answers; omitted when false. |
 
 ### `component`
 
+Button press or select-menu choice on a message sent by deck.
+
 | Field | Type | Required | Constraints | Description |
 | --- | --- | --- | --- | --- |
-| `message_id` | string (`$defs/snowflake`) | Yes | pattern `^[1-9][0-9]{0,19}$` | — |
-| `custom_id` | string | Yes | min length 1; max length 100 | — |
-| `component_type` | enum (`2`, `3`, `5`, `6`, `7`, `8`) | Yes | — | — |
-| `values` | array of string | No | — | — |
+| `message_id` | string (`$defs/snowflake`) | Yes | pattern `^[1-9][0-9]{0,19}$` | Snowflake of the message holding the interactive component. |
+| `custom_id` | string | Yes | min length 1; max length 100 | Developer-defined identifier of the clicked button or select menu. |
+| `component_type` | enum (`2`, `3`, `5`, `6`, `7`, `8`) | Yes | — | Discord component type: 2 button, 3 string select, 5 user select, 6 role select, 7 mentionable select, 8 channel select. |
+| `values` | array of string | No | — | Values selected in a select menu, omitted for buttons. |
 
 ### `poll_vote`
 
+Vote added or removed on a Discord poll.
+
 | Field | Type | Required | Constraints | Description |
 | --- | --- | --- | --- | --- |
-| `message_id` | string (`$defs/snowflake`) | Yes | pattern `^[1-9][0-9]{0,19}$` | — |
-| `answer_id` | integer | Yes | min 1 | — |
-| `removed` | boolean | No | — | — |
+| `message_id` | string (`$defs/snowflake`) | Yes | pattern `^[1-9][0-9]{0,19}$` | Snowflake of the message holding the poll. |
+| `answer_id` | integer | Yes | min 1 | 1-based identifier of the poll answer voted on. |
+| `removed` | boolean | No | — | True when the vote was removed rather than added; omitted when false. |

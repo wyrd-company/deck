@@ -14,16 +14,19 @@
   "properties": {
     "listen": {
       "type": "object",
+      "description": "Network listeners for SSH client connections and HTTP health checks.",
       "additionalProperties": false,
       "properties": {
         "ssh": {
           "type": "string",
           "pattern": "^[^\\s/]*:[0-9]{1,5}$",
+          "default": ":2222",
           "description": "The SSH listener. Default :2222."
         },
         "health": {
           "type": "string",
           "pattern": "^[^\\s/]*:[0-9]{1,5}$",
+          "default": ":8080",
           "description": "The HTTP healthcheck listener. Default :8080."
         }
       }
@@ -34,6 +37,7 @@
         "kv_mount": {
           "type": "string",
           "pattern": "^[A-Za-z0-9._-]+$",
+          "default": "secret",
           "description": "The KV v2 mount for references that name none. Default secret."
         }
       },
@@ -45,6 +49,7 @@
     },
     "nats": {
       "type": "object",
+      "description": "NATS JetStream connection, event stream, and touched-thread registry settings.",
       "additionalProperties": false,
       "required": [
         "servers",
@@ -53,6 +58,7 @@
       "properties": {
         "servers": {
           "type": "array",
+          "description": "One or more NATS server URLs without embedded credentials.",
           "minItems": 1,
           "items": {
             "type": "string",
@@ -63,6 +69,7 @@
         "name": {
           "type": "string",
           "minLength": 1,
+          "default": "deck",
           "description": "The NATS connection name. Default deck."
         },
         "creds": {
@@ -70,53 +77,64 @@
           "description": "The whole text of a NATS .creds file: the user JWT and its nkey seed."
         },
         "ca_file": {
-          "$ref": "#/$defs/absolute_path"
+          "$ref": "#/$defs/absolute_path",
+          "description": "Optional PEM CA bundle for NATS TLS connections; setting it enables TLS and adds the bundle to system roots."
         },
         "timeout": {
           "$ref": "#/$defs/duration",
+          "default": "10s",
           "description": "Bounds connecting and each JetStream request. Default 10s."
         },
         "subject_prefix": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$",
-          "description": "Default deck."
+          "default": "deck",
+          "description": "Leading subject prefix for published events (<prefix>.<server>.<channel>.<thread>). Default deck."
         },
         "stream": {
           "type": "object",
+          "description": "JetStream activity event stream settings.",
           "additionalProperties": false,
           "properties": {
             "name": {
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]+$",
-              "description": "Default DECK."
+              "default": "DECK",
+              "description": "JetStream stream name. Default DECK."
             },
             "max_age": {
               "$ref": "#/$defs/duration",
+              "default": "168h",
               "description": "How long the stream holds activity. Default 168h."
             },
             "duplicate_window": {
               "$ref": "#/$defs/duration",
-              "description": "Default 2m."
+              "default": "2m",
+              "description": "JetStream Nats-Msg-Id deduplication window. Default 2m."
             },
             "replicas": {
               "type": "integer",
               "minimum": 1,
               "maximum": 5,
-              "description": "Default 1."
+              "default": 1,
+              "description": "Stream replica count. Default 1."
             },
             "manage": {
               "type": "boolean",
+              "default": true,
               "description": "Create the stream at startup when it is missing, and update its settings. Default true."
             }
           }
         },
         "threads": {
           "type": "object",
+          "description": "JetStream KV bucket settings for the touched-thread registry.",
           "additionalProperties": false,
           "properties": {
             "bucket": {
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]+$",
+              "default": "deck-threads",
               "description": "The key-value bucket of the thread registry. Default deck-threads."
             },
             "max_age": {
@@ -127,10 +145,12 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 5,
-              "description": "Default 1."
+              "default": 1,
+              "description": "Thread registry bucket replica count. Default 1."
             },
             "manage": {
               "type": "boolean",
+              "default": true,
               "description": "Create and update the bucket. Default true."
             }
           }
@@ -139,6 +159,7 @@
     },
     "bots": {
       "type": "array",
+      "description": "Configured Discord bots managed by this service.",
       "minItems": 1,
       "items": {
         "type": "object",
@@ -149,7 +170,8 @@
         ],
         "properties": {
           "name": {
-            "$ref": "#/$defs/name"
+            "$ref": "#/$defs/name",
+            "description": "Unique bot name referenced by client grants and thread metadata."
           },
           "token": {
             "$ref": "#/$defs/kv_reference",
@@ -160,6 +182,7 @@
     },
     "keys": {
       "type": "array",
+      "description": "Authorized client SSH keys and their bot/server/channel grants.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -170,13 +193,16 @@
         ],
         "properties": {
           "name": {
-            "$ref": "#/$defs/name"
+            "$ref": "#/$defs/name",
+            "description": "Unique client key name recorded in audit logs and sent_by event metadata."
           },
           "public_key": {
-            "$ref": "#/$defs/authorized_key"
+            "$ref": "#/$defs/authorized_key",
+            "description": "Client ed25519 public key line from deck config key."
           },
           "grants": {
             "type": "array",
+            "description": "List of bot, server, and parent-channel permissions granted to this key.",
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -187,10 +213,12 @@
               ],
               "properties": {
                 "bot": {
-                  "$ref": "#/$defs/name"
+                  "$ref": "#/$defs/name",
+                  "description": "Name of a configured bot in bots."
                 },
                 "server": {
-                  "$ref": "#/$defs/snowflake"
+                  "$ref": "#/$defs/snowflake",
+                  "description": "Discord guild (server) snowflake this grant applies to."
                 },
                 "channels": {
                   "oneOf": [
@@ -236,7 +264,8 @@
     },
     "absolute_path": {
       "type": "string",
-      "pattern": "^/"
+      "pattern": "^/",
+      "description": "An absolute filesystem path starting with /; relative paths and ~ are rejected."
     },
     "authorized_key": {
       "type": "string",
@@ -264,7 +293,8 @@
         },
         "field": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "Key name within the KV v2 secret data object."
         }
       }
     },
@@ -282,7 +312,8 @@
         },
         "namespace": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "Optional OpenBao or Vault Enterprise namespace sent in X-Vault-Namespace."
         },
         "ca_file": {
           "$ref": "#/$defs/absolute_path",
@@ -290,6 +321,7 @@
         },
         "timeout": {
           "$ref": "#/$defs/duration",
+          "default": "10s",
           "description": "Bounds the login and each request. Default 10s."
         },
         "auth": {
@@ -304,6 +336,7 @@
             },
             "approle": {
               "type": "object",
+              "description": "AppRole authentication; logs in at start and revokes the login token on close.",
               "additionalProperties": false,
               "required": [
                 "role_id",
@@ -313,14 +346,17 @@
                 "mount": {
                   "type": "string",
                   "pattern": "^[A-Za-z0-9._-]+$",
-                  "description": "Default approle."
+                  "default": "approle",
+                  "description": "AppRole auth mount path. Default approle."
                 },
                 "role_id": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "description": "AppRole role_id value."
                 },
                 "secret_id_file": {
-                  "$ref": "#/$defs/absolute_path"
+                  "$ref": "#/$defs/absolute_path",
+                  "description": "Absolute path to a file containing the AppRole secret_id."
                 }
               }
             }
