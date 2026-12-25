@@ -12,6 +12,7 @@
   "properties": {
     "service": {
       "type": "object",
+      "description": "Connection and host-key pinning settings for the deck service.",
       "additionalProperties": false,
       "required": [
         "address",
@@ -29,6 +30,7 @@
         },
         "timeout": {
           "$ref": "#/$defs/duration",
+          "default": "15s",
           "description": "Bounds connecting and each call other than listen. Default 15s."
         }
       }
@@ -48,20 +50,24 @@
         "mount": {
           "type": "string",
           "pattern": "^[A-Za-z0-9._/-]+$",
+          "default": "transit",
           "description": "The Transit mount. Default transit."
         },
         "name": {
           "type": "string",
-          "pattern": "^[A-Za-z0-9._-]+$"
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "description": "Name of the ed25519 key in the Transit engine."
         }
       }
     },
     "session": {
       "type": "object",
+      "description": "Ambient session identification settings.",
       "additionalProperties": false,
       "properties": {
         "variables": {
           "type": "array",
+          "default": [],
           "description": "Environment variables that identify the session, in order of preference. Default none.",
           "uniqueItems": true,
           "items": {
@@ -73,6 +79,7 @@
     },
     "store": {
       "type": "object",
+      "description": "Local SQLite affinity, cursor, and send-record store settings.",
       "additionalProperties": false,
       "properties": {
         "path": {
@@ -83,6 +90,7 @@
     },
     "channels": {
       "type": "object",
+      "description": "Default channel and local allow/deny filters narrowing service grants.",
       "additionalProperties": false,
       "properties": {
         "default": {
@@ -107,10 +115,12 @@
     },
     "aliases": {
       "type": "object",
+      "description": "Friendly names mapped to Discord channel, user, and role IDs.",
       "additionalProperties": false,
       "properties": {
         "channels": {
           "type": "object",
+          "description": "Map of channel alias names to [<bot>/]<snowflake> references.",
           "propertyNames": {
             "$ref": "#/$defs/name"
           },
@@ -121,6 +131,7 @@
         },
         "users": {
           "type": "object",
+          "description": "Map of user alias names to Discord user snowflakes for --mention.",
           "propertyNames": {
             "$ref": "#/$defs/name"
           },
@@ -130,6 +141,7 @@
         },
         "roles": {
           "type": "object",
+          "description": "Map of role alias names to Discord role snowflakes for --mention-role.",
           "propertyNames": {
             "$ref": "#/$defs/name"
           },
@@ -141,6 +153,7 @@
     },
     "personas": {
       "type": "object",
+      "description": "Named embed-author personas selectable via --persona or default_persona.",
       "propertyNames": {
         "$ref": "#/$defs/name"
       },
@@ -154,11 +167,13 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "Display name shown as the leading embed author."
           },
           "icon_url": {
             "type": "string",
-            "pattern": "^https?://"
+            "pattern": "^https?://",
+            "description": "Optional HTTP or HTTPS icon URL shown beside the embed author name."
           }
         }
       }
@@ -186,7 +201,8 @@
     },
     "absolute_path": {
       "type": "string",
-      "pattern": "^/"
+      "pattern": "^/",
+      "description": "An absolute filesystem path starting with /; relative paths and ~ are rejected."
     },
     "authorized_key": {
       "type": "string",
@@ -214,7 +230,8 @@
         },
         "field": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "Key name within the KV v2 secret data object."
         }
       }
     },
@@ -232,7 +249,8 @@
         },
         "namespace": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "Optional OpenBao or Vault Enterprise namespace sent in X-Vault-Namespace."
         },
         "ca_file": {
           "$ref": "#/$defs/absolute_path",
@@ -240,6 +258,7 @@
         },
         "timeout": {
           "$ref": "#/$defs/duration",
+          "default": "10s",
           "description": "Bounds the login and each request. Default 10s."
         },
         "auth": {
@@ -254,6 +273,7 @@
             },
             "approle": {
               "type": "object",
+              "description": "AppRole authentication; logs in at start and revokes the login token on close.",
               "additionalProperties": false,
               "required": [
                 "role_id",
@@ -263,14 +283,17 @@
                 "mount": {
                   "type": "string",
                   "pattern": "^[A-Za-z0-9._-]+$",
-                  "description": "Default approle."
+                  "default": "approle",
+                  "description": "AppRole auth mount path. Default approle."
                 },
                 "role_id": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "description": "AppRole role_id value."
                 },
                 "secret_id_file": {
-                  "$ref": "#/$defs/absolute_path"
+                  "$ref": "#/$defs/absolute_path",
+                  "description": "Absolute path to a file containing the AppRole secret_id."
                 }
               }
             }
