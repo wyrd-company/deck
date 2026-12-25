@@ -10,7 +10,7 @@ chmod 755 "$proof"
 mkdir -p "$proof/home/.config/deck"
 mkdir -p "$proof/state"
 chmod 777 "$proof/state"
-cp docs/specifications/assets/configuration/examples/client.yml "$proof/home/.config/deck/config.yml"
+cp docs/user/examples/client.yml "$proof/home/.config/deck/config.yml"
 printf '\nstore:\n  path: %s/state/deck.db\n' "$proof" >> "$proof/home/.config/deck/config.yml"
 CGO_ENABLED=0 go build -o "$proof/deck" ./cmd/deck
 printf 'agent:x:42424:42424::%s/home:/bin/sh\n' "$proof" > "$proof/with-passwd"

@@ -54,9 +54,43 @@ func (f *fixture) count(cursors []*pb.Cursor) uint32 {
 	return 0
 }
 func (f *fixture) Post(_ context.Context, r *pb.PostRequest, _ ...grpc.CallOption) (*pb.PostResponse, error) {
-	message := activity(threadID, 7, r.Content.Text, "helper")
+	text := r.Content.Text
+	if text == "" {
+		text = r.Title
+	}
+	message := activity(threadID, 7, text, "helper")
 	message.SenderKey, message.Nonce = fingerprint, r.Nonce
-	return &pb.PostResponse{Thread: thread, Message: message, Position: position(6)}, nil
+	resp := &pb.PostResponse{Thread: thread, Message: message, Position: position(6)}
+	if r.Content.Poll != nil {
+		answers := make([]*pb.PollAnswer, 0, len(r.Content.Poll.Answers))
+		for idx, ans := range r.Content.Poll.Answers {
+			answers = append(answers, &pb.PollAnswer{AnswerId: uint32(idx + 1), Text: ans})
+		}
+		pollMsg := &pb.Activity{
+			Id:        threadID + 1,
+			Time:      timestamppb.New(time.Date(2026, 11, 15, 12, 0, 1, 0, time.UTC)),
+			Bot:       thread.Bot,
+			ServerId:  thread.ServerId,
+			ChannelId: thread.ChannelId,
+			ThreadId:  threadID,
+			Author:    &pb.User{Id: 1100000000000000003, Username: "helper"},
+			SenderKey: fingerprint,
+			Nonce:     r.Nonce,
+			Sequence:  7,
+			Kind: &pb.Activity_Message{Message: &pb.Message{Poll: &pb.Poll{
+				Question:         r.Content.Poll.Question,
+				Answers:          answers,
+				AllowMultiselect: r.Content.Poll.AllowMultiselect,
+			}}},
+		}
+		resp.PollMessage = pollMsg
+	}
+	return resp, nil
+}
+func (f *fixture) ListHistory(context.Context, *pb.ListHistoryRequest, ...grpc.CallOption) (*pb.ListHistoryResponse, error) {
+	first := activity(threadID, 7, "Can we ship today?", "helper")
+	first.SenderKey = fingerprint
+	return &pb.ListHistoryResponse{Activity: []*pb.Activity{first, incoming()}, More: false}, nil
 }
 func (f *fixture) Reply(_ context.Context, r *pb.ReplyRequest, _ ...grpc.CallOption) (*pb.ReplyResponse, error) {
 	message := activity(1571485045016997892, 9, r.Content.Text, "helper")

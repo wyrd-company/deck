@@ -30,9 +30,11 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// ThreadState reports whether a thread is touched and still granted for the calling key.
 type ThreadState int32
 
 const (
+	// Unspecified default enum value; never returned by the service.
 	ThreadState_THREAD_STATE_UNSPECIFIED ThreadState = 0
 	// The calling key touched the thread; its count is valid.
 	ThreadState_THREAD_STATE_TOUCHED ThreadState = 1
@@ -88,9 +90,11 @@ func (ThreadState) EnumDescriptor() ([]byte, []int) {
 // ChannelRef names a channel. The bot may be empty when the calling key's
 // grants name exactly one bot.
 type ChannelRef struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Bot           string                 `protobuf:"bytes,1,opt,name=bot,proto3" json:"bot,omitempty"`
-	ChannelId     uint64                 `protobuf:"varint,2,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Configured bot name; may be empty when grants cover exactly one bot.
+	Bot string `protobuf:"bytes,1,opt,name=bot,proto3" json:"bot,omitempty"`
+	// Discord parent channel snowflake.
+	ChannelId     uint64 `protobuf:"varint,2,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -146,9 +150,11 @@ func (x *ChannelRef) GetChannelId() uint64 {
 // not touched the bot may be empty when the calling key's grants name exactly
 // one bot.
 type ThreadRef struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Bot           string                 `protobuf:"bytes,1,opt,name=bot,proto3" json:"bot,omitempty"`
-	ThreadId      uint64                 `protobuf:"varint,2,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Configured bot name; optional for touched threads or single-bot keys.
+	Bot string `protobuf:"bytes,1,opt,name=bot,proto3" json:"bot,omitempty"`
+	// Discord thread snowflake.
+	ThreadId      uint64 `protobuf:"varint,2,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -197,13 +203,19 @@ func (x *ThreadRef) GetThreadId() uint64 {
 	return 0
 }
 
+// Channel describes a Discord parent channel covered by the calling key's grants.
 type Channel struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	Bot        string                 `protobuf:"bytes,1,opt,name=bot,proto3" json:"bot,omitempty"`
-	ServerId   uint64                 `protobuf:"varint,2,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
-	ServerName string                 `protobuf:"bytes,3,opt,name=server_name,json=serverName,proto3" json:"server_name,omitempty"`
-	ChannelId  uint64                 `protobuf:"varint,4,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
-	Name       string                 `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Configured bot name that can access this channel.
+	Bot string `protobuf:"bytes,1,opt,name=bot,proto3" json:"bot,omitempty"`
+	// Discord guild (server) snowflake.
+	ServerId uint64 `protobuf:"varint,2,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
+	// Discord guild display name.
+	ServerName string `protobuf:"bytes,3,opt,name=server_name,json=serverName,proto3" json:"server_name,omitempty"`
+	// Discord channel snowflake.
+	ChannelId uint64 `protobuf:"varint,4,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
+	// Discord channel name.
+	Name string `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
 	// Discord's channel type: 0 text, 5 announcement, 15 forum, 16 media.
 	Type uint32 `protobuf:"varint,6,opt,name=type,proto3" json:"type,omitempty"`
 	// The tags a forum or media channel offers for posts.
@@ -300,10 +312,13 @@ func (x *Channel) GetRequiresTag() bool {
 	return false
 }
 
+// ForumTag is an available tag on a forum or media channel.
 type ForumTag struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            uint64                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Discord forum tag snowflake.
+	Id uint64 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Tag display name.
+	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -352,6 +367,7 @@ func (x *ForumTag) GetName() string {
 	return ""
 }
 
+// ListChannelsRequest requests all granted postable channels for the calling key.
 type ListChannelsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -388,9 +404,11 @@ func (*ListChannelsRequest) Descriptor() ([]byte, []int) {
 	return file_deck_v1_deck_proto_rawDescGZIP(), []int{4}
 }
 
+// ListChannelsResponse returns the granted channels visible to the calling key.
 type ListChannelsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Channels      []*Channel             `protobuf:"bytes,1,rep,name=channels,proto3" json:"channels,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Granted channels whose type accepts posts.
+	Channels      []*Channel `protobuf:"bytes,1,rep,name=channels,proto3" json:"channels,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -442,6 +460,7 @@ type Content struct {
 	// of the message content and allows exactly these in allowed_mentions;
 	// everyone and here are never allowed.
 	MentionUserIds []uint64 `protobuf:"varint,2,rep,packed,name=mention_user_ids,json=mentionUserIds,proto3" json:"mention_user_ids,omitempty"`
+	// Discord role snowflakes to mention and allow in allowed_mentions.
 	MentionRoleIds []uint64 `protobuf:"varint,3,rep,packed,name=mention_role_ids,json=mentionRoleIds,proto3" json:"mention_role_ids,omitempty"`
 	// Discord embed objects, as Discord's API defines them. At most 10, or 9
 	// with a persona.
@@ -451,7 +470,8 @@ type Content struct {
 	// sent with the IS_COMPONENTS_V2 flag and needs empty text, embeds, poll
 	// and persona.
 	Components []*structpb.Struct `protobuf:"bytes,5,rep,name=components,proto3" json:"components,omitempty"`
-	Poll       *PollCreate        `protobuf:"bytes,6,opt,name=poll,proto3" json:"poll,omitempty"`
+	// Optional poll to create with the message (sent as a second message on forum/media posts).
+	Poll *PollCreate `protobuf:"bytes,6,opt,name=poll,proto3" json:"poll,omitempty"`
 	// At most 10 files.
 	Files []*File `protobuf:"bytes,7,rep,name=files,proto3" json:"files,omitempty"`
 	// When set, the text becomes the description of a leading embed whose
@@ -547,6 +567,7 @@ func (x *Content) GetPersona() *Persona {
 	return nil
 }
 
+// PollCreate defines a Discord poll attached to a post or reply.
 type PollCreate struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// At most 300 characters.
@@ -554,8 +575,9 @@ type PollCreate struct {
 	// 1 to 10 answers of at most 55 characters each.
 	Answers []string `protobuf:"bytes,2,rep,name=answers,proto3" json:"answers,omitempty"`
 	// 1 to 768; zero means 24.
-	DurationHours    uint32 `protobuf:"varint,3,opt,name=duration_hours,json=durationHours,proto3" json:"duration_hours,omitempty"`
-	AllowMultiselect bool   `protobuf:"varint,4,opt,name=allow_multiselect,json=allowMultiselect,proto3" json:"allow_multiselect,omitempty"`
+	DurationHours uint32 `protobuf:"varint,3,opt,name=duration_hours,json=durationHours,proto3" json:"duration_hours,omitempty"`
+	// Whether voters may select multiple answers.
+	AllowMultiselect bool `protobuf:"varint,4,opt,name=allow_multiselect,json=allowMultiselect,proto3" json:"allow_multiselect,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -618,10 +640,12 @@ func (x *PollCreate) GetAllowMultiselect() bool {
 	return false
 }
 
+// File is a binary file attachment uploaded with a post or reply.
 type File struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The file name Discord shows; the attachment's URL ends with it.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Raw file bytes; total encoded request must fit within 64 MiB.
 	Data []byte `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
 	// Alt text, at most 1024 characters.
 	Description   string `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
@@ -680,6 +704,7 @@ func (x *File) GetDescription() string {
 	return ""
 }
 
+// Persona configures the author block of a leading embed on a sent message.
 type Persona struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// At most 256 characters.
@@ -734,14 +759,17 @@ func (x *Persona) GetIconUrl() string {
 	return ""
 }
 
+// PostRequest creates a new thread in a granted channel.
 type PostRequest struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Channel *ChannelRef            `protobuf:"bytes,1,opt,name=channel,proto3" json:"channel,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Target parent channel reference.
+	Channel *ChannelRef `protobuf:"bytes,1,opt,name=channel,proto3" json:"channel,omitempty"`
 	// The thread's name: 1 to 100 characters.
 	Title string `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
 	// Forum tags by name or by snowflake in decimal, for forum and media
 	// channels only; at most 5.
-	Tags    []string `protobuf:"bytes,3,rep,name=tags,proto3" json:"tags,omitempty"`
+	Tags []string `protobuf:"bytes,3,rep,name=tags,proto3" json:"tags,omitempty"`
+	// Message content for the new thread's starter message.
 	Content *Content `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`
 	// The client's identifier for this send: 1 to 25 letters and digits,
 	// unique per send for its key. A repeat with the same key and nonce returns
@@ -819,9 +847,11 @@ func (x *PostRequest) GetNonce() string {
 	return ""
 }
 
+// PostResponse returns the created thread, published message, and starting cursor position.
 type PostResponse struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Thread *Thread                `protobuf:"bytes,1,opt,name=thread,proto3" json:"thread,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Created thread metadata.
+	Thread *Thread `protobuf:"bytes,1,opt,name=thread,proto3" json:"thread,omitempty"`
 	// The thread's first message, as published.
 	Message *Activity `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
 	// Where a cursor starts for the session that posted: the newest position
@@ -902,10 +932,13 @@ func (x *PostResponse) GetPollError() string {
 	return ""
 }
 
+// ReplyRequest sends a message into an existing thread in a granted channel.
 type ReplyRequest struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Thread  *ThreadRef             `protobuf:"bytes,1,opt,name=thread,proto3" json:"thread,omitempty"`
-	Content *Content               `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Target thread reference.
+	Thread *ThreadRef `protobuf:"bytes,1,opt,name=thread,proto3" json:"thread,omitempty"`
+	// Message content to send.
+	Content *Content `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
 	// When set, the reply is a Discord reply to this message in the thread.
 	ReplyToMessageId uint64 `protobuf:"varint,3,opt,name=reply_to_message_id,json=replyToMessageId,proto3" json:"reply_to_message_id,omitempty"`
 	// As PostRequest.nonce. The service also sends Discord a nonce derived
@@ -974,10 +1007,13 @@ func (x *ReplyRequest) GetNonce() string {
 	return ""
 }
 
+// ReplyResponse returns the thread metadata, published reply, and starting cursor position.
 type ReplyResponse struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Thread  *Thread                `protobuf:"bytes,1,opt,name=thread,proto3" json:"thread,omitempty"`
-	Message *Activity              `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Target thread metadata.
+	Thread *Thread `protobuf:"bytes,1,opt,name=thread,proto3" json:"thread,omitempty"`
+	// Published reply message activity.
+	Message *Activity `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
 	// As PostResponse.position.
 	Position      *StreamPosition `protobuf:"bytes,3,opt,name=position,proto3" json:"position,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1042,9 +1078,11 @@ func (x *ReplyResponse) GetPosition() *StreamPosition {
 // and a client moves a cursor to a position of another epoch whenever the
 // service reports one.
 type StreamPosition struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Epoch         uint64                 `protobuf:"varint,1,opt,name=epoch,proto3" json:"epoch,omitempty"`
-	Sequence      uint64                 `protobuf:"varint,2,opt,name=sequence,proto3" json:"sequence,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Stream generation identifier (Unix nanoseconds).
+	Epoch uint64 `protobuf:"varint,1,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	// JetStream stream sequence number within this epoch.
+	Sequence      uint64 `protobuf:"varint,2,opt,name=sequence,proto3" json:"sequence,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1093,22 +1131,30 @@ func (x *StreamPosition) GetSequence() uint64 {
 	return 0
 }
 
+// Thread describes a Discord thread and its deck touch status.
 type Thread struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Bot      string                 `protobuf:"bytes,1,opt,name=bot,proto3" json:"bot,omitempty"`
-	ServerId uint64                 `protobuf:"varint,2,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Configured bot name owning or accessing the thread.
+	Bot string `protobuf:"bytes,1,opt,name=bot,proto3" json:"bot,omitempty"`
+	// Discord guild (server) snowflake.
+	ServerId uint64 `protobuf:"varint,2,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
 	// The thread's parent channel.
-	ChannelId     uint64 `protobuf:"varint,3,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
-	ThreadId      uint64 `protobuf:"varint,4,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
-	Name          string `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
-	Archived      bool   `protobuf:"varint,6,opt,name=archived,proto3" json:"archived,omitempty"`
-	Locked        bool   `protobuf:"varint,7,opt,name=locked,proto3" json:"locked,omitempty"`
+	ChannelId uint64 `protobuf:"varint,3,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
+	// Discord thread snowflake.
+	ThreadId uint64 `protobuf:"varint,4,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	// Thread title.
+	Name string `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
+	// Whether the thread is currently archived in Discord.
+	Archived bool `protobuf:"varint,6,opt,name=archived,proto3" json:"archived,omitempty"`
+	// Whether the thread is locked in Discord.
+	Locked bool `protobuf:"varint,7,opt,name=locked,proto3" json:"locked,omitempty"`
+	// Snowflake of the thread's most recent message in Discord, if known.
 	LastMessageId uint64 `protobuf:"varint,8,opt,name=last_message_id,json=lastMessageId,proto3" json:"last_message_id,omitempty"`
 	// Whether deck created the thread.
 	CreatedByDeck bool `protobuf:"varint,9,opt,name=created_by_deck,json=createdByDeck,proto3" json:"created_by_deck,omitempty"`
 	// Whether the calling key touched the thread.
 	Touched bool `protobuf:"varint,10,opt,name=touched,proto3" json:"touched,omitempty"`
-	// https://discord.com/channels/<server id>/<thread id>
+	// Thread URL in the form `https://discord.com/channels/<server id>/<thread id>`.
 	Url           string `protobuf:"bytes,11,opt,name=url,proto3" json:"url,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1221,9 +1267,11 @@ func (x *Thread) GetUrl() string {
 	return ""
 }
 
+// GetThreadRequest retrieves metadata for a thread in a granted channel.
 type GetThreadRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Thread        *ThreadRef             `protobuf:"bytes,1,opt,name=thread,proto3" json:"thread,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Target thread reference.
+	Thread        *ThreadRef `protobuf:"bytes,1,opt,name=thread,proto3" json:"thread,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1265,9 +1313,11 @@ func (x *GetThreadRequest) GetThread() *ThreadRef {
 	return nil
 }
 
+// GetThreadResponse returns metadata for the requested thread.
 type GetThreadResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Thread        *Thread                `protobuf:"bytes,1,opt,name=thread,proto3" json:"thread,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Thread metadata.
+	Thread        *Thread `protobuf:"bytes,1,opt,name=thread,proto3" json:"thread,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1309,11 +1359,14 @@ func (x *GetThreadResponse) GetThread() *Thread {
 	return nil
 }
 
+// ListHistoryRequest reads historical messages directly from Discord.
 type ListHistoryRequest struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Thread *ThreadRef             `protobuf:"bytes,1,opt,name=thread,proto3" json:"thread,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Target thread reference.
+	Thread *ThreadRef `protobuf:"bytes,1,opt,name=thread,proto3" json:"thread,omitempty"`
 	// At most one of after_id and before_id. With neither, the newest messages.
-	AfterId  uint64 `protobuf:"varint,2,opt,name=after_id,json=afterId,proto3" json:"after_id,omitempty"`
+	AfterId uint64 `protobuf:"varint,2,opt,name=after_id,json=afterId,proto3" json:"after_id,omitempty"`
+	// Return messages older than this message snowflake; mutually exclusive with after_id.
 	BeforeId uint64 `protobuf:"varint,3,opt,name=before_id,json=beforeId,proto3" json:"before_id,omitempty"`
 	// 1 to 100; zero means 50.
 	Limit         uint32 `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
@@ -1439,9 +1492,11 @@ func (x *ListHistoryResponse) GetMore() bool {
 // started. Activity at a later position is after the cursor. A cursor from
 // another epoch than the stream's has everything the stream holds after it.
 type Cursor struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ThreadId      uint64                 `protobuf:"varint,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
-	After         *StreamPosition        `protobuf:"bytes,2,opt,name=after,proto3" json:"after,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Discord thread snowflake.
+	ThreadId uint64 `protobuf:"varint,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	// Exclusive lower bound in the event stream.
+	After         *StreamPosition `protobuf:"bytes,2,opt,name=after,proto3" json:"after,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1490,10 +1545,13 @@ func (x *Cursor) GetAfter() *StreamPosition {
 	return nil
 }
 
+// ThreadCount summarizes unread activity and retention status for one cursor.
 type ThreadCount struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	ThreadId uint64                 `protobuf:"varint,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
-	State    ThreadState            `protobuf:"varint,2,opt,name=state,proto3,enum=deck.v1.ThreadState" json:"state,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Discord thread snowflake.
+	ThreadId uint64 `protobuf:"varint,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	// Calling key's touch and grant status for this thread.
+	State ThreadState `protobuf:"varint,2,opt,name=state,proto3,enum=deck.v1.ThreadState" json:"state,omitempty"`
 	// Activity after the cursor that counts, the calling key's own messages
 	// included; zero unless the state is touched.
 	Count uint32 `protobuf:"varint,3,opt,name=count,proto3" json:"count,omitempty"`
@@ -1578,8 +1636,10 @@ func (x *ThreadCount) GetHorizonPassed() bool {
 // recorded by the session, including a send made before rotation or rename.
 type OwnMessage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Id    uint64                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	Nonce string                 `protobuf:"bytes,2,opt,name=nonce,proto3" json:"nonce,omitempty"`
+	// Discord message snowflake.
+	Id uint64 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Client send nonce attached to the published message.
+	Nonce string `protobuf:"bytes,2,opt,name=nonce,proto3" json:"nonce,omitempty"`
 	// The SHA256 fingerprint of the key that sent this message, as on
 	// Activity.sender_key; it is not the caller's current fingerprint.
 	SenderKey     string `protobuf:"bytes,3,opt,name=sender_key,json=senderKey,proto3" json:"sender_key,omitempty"`
@@ -1638,9 +1698,11 @@ func (x *OwnMessage) GetSenderKey() string {
 	return ""
 }
 
+// CountUnreadRequest requests unread counts for a set of thread cursors.
 type CountUnreadRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Cursors       []*Cursor              `protobuf:"bytes,1,rep,name=cursors,proto3" json:"cursors,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Cursors to evaluate against the in-memory activity index.
+	Cursors       []*Cursor `protobuf:"bytes,1,rep,name=cursors,proto3" json:"cursors,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1682,9 +1744,11 @@ func (x *CountUnreadRequest) GetCursors() []*Cursor {
 	return nil
 }
 
+// CountUnreadResponse returns per-thread unread counts and own-send markers.
 type CountUnreadResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Threads       []*ThreadCount         `protobuf:"bytes,1,rep,name=threads,proto3" json:"threads,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// One entry per requested cursor.
+	Threads       []*ThreadCount `protobuf:"bytes,1,rep,name=threads,proto3" json:"threads,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1726,9 +1790,11 @@ func (x *CountUnreadResponse) GetThreads() []*ThreadCount {
 	return nil
 }
 
+// ListUnreadRequest fetches unread activity across a set of thread cursors.
 type ListUnreadRequest struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Cursors []*Cursor              `protobuf:"bytes,1,rep,name=cursors,proto3" json:"cursors,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Cursors defining the lower bound per thread.
+	Cursors []*Cursor `protobuf:"bytes,1,rep,name=cursors,proto3" json:"cursors,omitempty"`
 	// At most this many activities across all threads, in stream order; zero
 	// means 500.
 	Limit         uint32 `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
@@ -1780,9 +1846,11 @@ func (x *ListUnreadRequest) GetLimit() uint32 {
 	return 0
 }
 
+// ListUnreadResponse returns unread activity and the cursor position it is complete through.
 type ListUnreadResponse struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Activity []*Activity            `protobuf:"bytes,1,rep,name=activity,proto3" json:"activity,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Unread activities in stream order, oldest first.
+	Activity []*Activity `protobuf:"bytes,1,rep,name=activity,proto3" json:"activity,omitempty"`
 	// Each cursor's thread, with its count before this list.
 	Threads []*ThreadCount `protobuf:"bytes,2,rep,name=threads,proto3" json:"threads,omitempty"`
 	// Whether unread activity remains beyond the limit.
@@ -1855,9 +1923,11 @@ func (x *ListUnreadResponse) GetThrough() *StreamPosition {
 	return nil
 }
 
+// ListenRequest subscribes to unread and live activity for a set of thread cursors.
 type ListenRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Cursors       []*Cursor              `protobuf:"bytes,1,rep,name=cursors,proto3" json:"cursors,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Cursors defining the starting point per thread.
+	Cursors       []*Cursor `protobuf:"bytes,1,rep,name=cursors,proto3" json:"cursors,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1899,9 +1969,11 @@ func (x *ListenRequest) GetCursors() []*Cursor {
 	return nil
 }
 
+// ListenResponse carries one batch of unread or newly published activity.
 type ListenResponse struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Activity []*Activity            `protobuf:"bytes,1,rep,name=activity,proto3" json:"activity,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Activities in stream order.
+	Activity []*Activity `protobuf:"bytes,1,rep,name=activity,proto3" json:"activity,omitempty"`
 	// Set on the first response only.
 	Threads []*ThreadCount `protobuf:"bytes,2,rep,name=threads,proto3" json:"threads,omitempty"`
 	// As ListUnreadResponse.through, for this response.
@@ -1967,15 +2039,19 @@ type Activity struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The message's or interaction's snowflake, or for a poll vote one the
 	// service makes from the millisecond it received the vote.
-	Id   uint64                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Id uint64 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// UTC timestamp when the activity occurred.
 	Time *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=time,proto3" json:"time,omitempty"`
 	// The name of the bot whose thread this is.
-	Bot      string `protobuf:"bytes,3,opt,name=bot,proto3" json:"bot,omitempty"`
+	Bot string `protobuf:"bytes,3,opt,name=bot,proto3" json:"bot,omitempty"`
+	// Discord guild (server) snowflake.
 	ServerId uint64 `protobuf:"varint,4,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
 	// The thread's parent channel.
 	ChannelId uint64 `protobuf:"varint,5,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
-	ThreadId  uint64 `protobuf:"varint,6,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
-	Author    *User  `protobuf:"bytes,7,opt,name=author,proto3" json:"author,omitempty"`
+	// Discord thread snowflake.
+	ThreadId uint64 `protobuf:"varint,6,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	// Discord user or webhook that authored the activity.
+	Author *User `protobuf:"bytes,7,opt,name=author,proto3" json:"author,omitempty"`
 	// The name of the client key that sent the message through deck; empty for
 	// everything deck did not send.
 	SentBy string `protobuf:"bytes,8,opt,name=sent_by,json=sentBy,proto3" json:"sent_by,omitempty"`
@@ -2146,14 +2222,17 @@ type isActivity_Kind interface {
 }
 
 type Activity_Message struct {
+	// Message payload when this activity is a Discord message.
 	Message *Message `protobuf:"bytes,10,opt,name=message,proto3,oneof"`
 }
 
 type Activity_Component struct {
+	// Component interaction payload when a button or select menu was used.
 	Component *ComponentUse `protobuf:"bytes,11,opt,name=component,proto3,oneof"`
 }
 
 type Activity_PollVote struct {
+	// Poll vote payload when a vote was added or removed.
 	PollVote *PollVote `protobuf:"bytes,12,opt,name=poll_vote,json=pollVote,proto3,oneof"`
 }
 
@@ -2163,13 +2242,17 @@ func (*Activity_Component) isActivity_Kind() {}
 
 func (*Activity_PollVote) isActivity_Kind() {}
 
+// User identifies the Discord user or webhook behind an activity.
 type User struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Id       uint64                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	Username string                 `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
-	// The user's global display name, when set.
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Discord user or webhook snowflake.
+	Id uint64 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Discord username (may be empty on poll votes when not in cache).
+	Username string `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
+	// The user's global display name, when set (empty on poll votes).
 	DisplayName string `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
-	Bot         bool   `protobuf:"varint,4,opt,name=bot,proto3" json:"bot,omitempty"`
+	// Whether the author is a Discord bot (false when a poll voter is not in the member cache).
+	Bot bool `protobuf:"varint,4,opt,name=bot,proto3" json:"bot,omitempty"`
 	// Set when a webhook sent the message; the user is then the webhook.
 	WebhookId     uint64 `protobuf:"varint,5,opt,name=webhook_id,json=webhookId,proto3" json:"webhook_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2241,21 +2324,30 @@ func (x *User) GetWebhookId() uint64 {
 	return 0
 }
 
+// Message carries the fields of a Discord message activity.
 type Message struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Discord's message type: 0 default, 19 reply, 46 poll result, and the
 	// system types.
-	Type             uint32             `protobuf:"varint,1,opt,name=type,proto3" json:"type,omitempty"`
-	Content          string             `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
-	Embeds           []*structpb.Struct `protobuf:"bytes,3,rep,name=embeds,proto3" json:"embeds,omitempty"`
-	Components       []*structpb.Struct `protobuf:"bytes,4,rep,name=components,proto3" json:"components,omitempty"`
-	Attachments      []*Attachment      `protobuf:"bytes,5,rep,name=attachments,proto3" json:"attachments,omitempty"`
-	Poll             *Poll              `protobuf:"bytes,6,opt,name=poll,proto3" json:"poll,omitempty"`
-	ReplyToMessageId uint64             `protobuf:"varint,7,opt,name=reply_to_message_id,json=replyToMessageId,proto3" json:"reply_to_message_id,omitempty"`
-	MentionUserIds   []uint64           `protobuf:"varint,8,rep,packed,name=mention_user_ids,json=mentionUserIds,proto3" json:"mention_user_ids,omitempty"`
-	MentionRoleIds   []uint64           `protobuf:"varint,9,rep,packed,name=mention_role_ids,json=mentionRoleIds,proto3" json:"mention_role_ids,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	Type uint32 `protobuf:"varint,1,opt,name=type,proto3" json:"type,omitempty"`
+	// Message text in Discord markdown.
+	Content string `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
+	// Discord embed objects attached to the message.
+	Embeds []*structpb.Struct `protobuf:"bytes,3,rep,name=embeds,proto3" json:"embeds,omitempty"`
+	// Discord top-level component objects attached to the message.
+	Components []*structpb.Struct `protobuf:"bytes,4,rep,name=components,proto3" json:"components,omitempty"`
+	// Files attached to the message.
+	Attachments []*Attachment `protobuf:"bytes,5,rep,name=attachments,proto3" json:"attachments,omitempty"`
+	// Poll attached to the message, if any.
+	Poll *Poll `protobuf:"bytes,6,opt,name=poll,proto3" json:"poll,omitempty"`
+	// Referenced message snowflake for Discord replies.
+	ReplyToMessageId uint64 `protobuf:"varint,7,opt,name=reply_to_message_id,json=replyToMessageId,proto3" json:"reply_to_message_id,omitempty"`
+	// Snowflakes of mentioned users.
+	MentionUserIds []uint64 `protobuf:"varint,8,rep,packed,name=mention_user_ids,json=mentionUserIds,proto3" json:"mention_user_ids,omitempty"`
+	// Snowflakes of mentioned roles.
+	MentionRoleIds []uint64 `protobuf:"varint,9,rep,packed,name=mention_role_ids,json=mentionRoleIds,proto3" json:"mention_role_ids,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Message) Reset() {
@@ -2351,15 +2443,21 @@ func (x *Message) GetMentionRoleIds() []uint64 {
 	return nil
 }
 
+// Attachment describes a file attached to a Discord message.
 type Attachment struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	Id          uint64                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	Filename    string                 `protobuf:"bytes,2,opt,name=filename,proto3" json:"filename,omitempty"`
-	ContentType string                 `protobuf:"bytes,3,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
-	Size        uint64                 `protobuf:"varint,4,opt,name=size,proto3" json:"size,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Discord attachment snowflake.
+	Id uint64 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Original filename.
+	Filename string `protobuf:"bytes,2,opt,name=filename,proto3" json:"filename,omitempty"`
+	// MIME media type reported by Discord.
+	ContentType string `protobuf:"bytes,3,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
+	// File size in bytes.
+	Size uint64 `protobuf:"varint,4,opt,name=size,proto3" json:"size,omitempty"`
 	// Discord's CDN URL. In an event it is the URL Discord gave when the
 	// message arrived, which expires; the API returns a current one.
-	Url           string `protobuf:"bytes,5,opt,name=url,proto3" json:"url,omitempty"`
+	Url string `protobuf:"bytes,5,opt,name=url,proto3" json:"url,omitempty"`
+	// Optional alt text description.
 	Description   string `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2437,12 +2535,17 @@ func (x *Attachment) GetDescription() string {
 	return ""
 }
 
+// Poll describes a Discord poll attached to a message.
 type Poll struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	Question         string                 `protobuf:"bytes,1,opt,name=question,proto3" json:"question,omitempty"`
-	Answers          []*PollAnswer          `protobuf:"bytes,2,rep,name=answers,proto3" json:"answers,omitempty"`
-	ExpiresAt        *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	AllowMultiselect bool                   `protobuf:"varint,4,opt,name=allow_multiselect,json=allowMultiselect,proto3" json:"allow_multiselect,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Poll question text.
+	Question string `protobuf:"bytes,1,opt,name=question,proto3" json:"question,omitempty"`
+	// Poll answer choices.
+	Answers []*PollAnswer `protobuf:"bytes,2,rep,name=answers,proto3" json:"answers,omitempty"`
+	// UTC timestamp when the poll expires.
+	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	// Whether voters may select multiple answers.
+	AllowMultiselect bool `protobuf:"varint,4,opt,name=allow_multiselect,json=allowMultiselect,proto3" json:"allow_multiselect,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -2505,10 +2608,13 @@ func (x *Poll) GetAllowMultiselect() bool {
 	return false
 }
 
+// PollAnswer is one answer choice on a Discord poll.
 type PollAnswer struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AnswerId      uint32                 `protobuf:"varint,1,opt,name=answer_id,json=answerId,proto3" json:"answer_id,omitempty"`
-	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 1-based answer identifier referenced by PollVote.answer_id.
+	AnswerId uint32 `protobuf:"varint,1,opt,name=answer_id,json=answerId,proto3" json:"answer_id,omitempty"`
+	// Answer display text.
+	Text          string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2564,7 +2670,8 @@ type ComponentUse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The message that holds the component.
 	MessageId uint64 `protobuf:"varint,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
-	CustomId  string `protobuf:"bytes,2,opt,name=custom_id,json=customId,proto3" json:"custom_id,omitempty"`
+	// Developer-defined identifier of the interactive component.
+	CustomId string `protobuf:"bytes,2,opt,name=custom_id,json=customId,proto3" json:"custom_id,omitempty"`
 	// Discord's component type: 2 button, 3 string select, 5 user select,
 	// 6 role select, 7 mentionable select, 8 channel select.
 	ComponentType uint32 `protobuf:"varint,3,opt,name=component_type,json=componentType,proto3" json:"component_type,omitempty"`
@@ -2632,10 +2739,13 @@ func (x *ComponentUse) GetValues() []string {
 	return nil
 }
 
+// PollVote records a vote added to or removed from a Discord poll answer.
 type PollVote struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	MessageId uint64                 `protobuf:"varint,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
-	AnswerId  uint32                 `protobuf:"varint,2,opt,name=answer_id,json=answerId,proto3" json:"answer_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Snowflake of the message holding the poll.
+	MessageId uint64 `protobuf:"varint,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	// 1-based identifier of the poll answer voted on.
+	AnswerId uint32 `protobuf:"varint,2,opt,name=answer_id,json=answerId,proto3" json:"answer_id,omitempty"`
 	// Whether the vote was removed rather than added.
 	Removed       bool `protobuf:"varint,3,opt,name=removed,proto3" json:"removed,omitempty"`
 	unknownFields protoimpl.UnknownFields

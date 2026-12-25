@@ -125,7 +125,7 @@ func setup(t *testing.T) *fixture {
 	t.Helper()
 	dir := t.TempDir()
 	f := &fixture{t: t, fake: &fake{}, path: filepath.Join(dir, "config.yml"), db: filepath.Join(dir, "deck.db"), key: keyA}
-	raw, err := os.ReadFile("../../docs/specifications/assets/configuration/examples/client.yml")
+	raw, err := os.ReadFile("../../docs/user/examples/client.yml")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,3 +13,5 @@ channels:
 aliases:
   channels:
     questions: helper/1287000000000000002
+  users:
+    reviewer: "1100000000000000003"

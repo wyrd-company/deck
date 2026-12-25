@@ -107,7 +107,7 @@ shows the run command and configuration, token and socket mounts.
   the CLI uses Transit for signing and holds no bot token.
 - A client YAML configuration with the service's SSH address and public host key,
   Transit settings and a granted channel, as the
-  [first-message walkthrough](docs/user/overview.md#send-your-first-message) describes.
+  [first-message tutorial](docs/user/getting-started.md) describes.
 
 ## Quickstart
 
@@ -119,7 +119,7 @@ deck --help
 deck skill
 ```
 
-To send a message, follow the [first-message walkthrough](docs/user/overview.md#send-your-first-message)
+To send a message, follow the [first-message tutorial](docs/user/getting-started.md)
 to save and validate `client.yml`, exchange public keys and confirm your grants.
 With that configuration and a default channel:
 

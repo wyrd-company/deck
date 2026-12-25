@@ -163,6 +163,18 @@ tasks:
     desc: Render the social preview from its SVG source (needs Node.js and DejaVu Sans)
     cmds:
       - bash docs/brand/render.sh
+  docs:generate:
+    desc: Generate published reference pages and public definition copies under docs/user/
+    cmds:
+      - uv run --quiet --no-project --with pyyaml==6.0.3 --with jsonschema==4.26.0 python3 -I scripts/generate-user-docs.py
+  docs:user:check:
+    desc: Check published user documentation freshness, links, examples and listed assets
+    cmds:
+      - uv run --quiet --no-project --with pyyaml==6.0.3 --with jsonschema==4.26.0 --with markdown-it-py==3.0.0 --with linkify-it-py==2.0.3 python3 -I scripts/check-user-docs.py
+  docs:guards:check:
+    desc: Prove user documentation drift, link and asset-use guards with disposable mutations
+    cmds:
+      - uv run --quiet --no-project --with pyyaml==6.0.3 --with jsonschema==4.26.0 --with markdown-it-py==3.0.0 --with linkify-it-py==2.0.3 python3 -I scripts/prove-user-docs-guards.py
   docs:validate:
     desc: Validate wyrd.foo publishing metadata and pages without publishing
     vars:
@@ -170,14 +182,14 @@ tasks:
     cmds:
       - node "{{.WYRD_FOO_DIR}}/publisher/cli.ts" validate . {{.CLI_ARGS}}
   docs:check:
-    desc: Validate design documents, schemas, fixtures and proto
+    desc: Validate design documents, schemas, fixtures, proto and published user documentation
     cmds:
       - bash docs/check.sh
   config:check:
     desc: Validate both annotated example configs without network access
     cmds:
-      - go run ./cmd/deck config validate --config docs/specifications/assets/configuration/examples/client.yml
-      - go run ./cmd/deck service validate --config docs/specifications/assets/configuration/examples/service.yml
+      - go run ./cmd/deck config validate --config docs/user/examples/client.yml
+      - go run ./cmd/deck service validate --config docs/user/examples/service.yml
   guards:check:
     desc: Prove validation, Vault and check-task guards with restored mutations
     cmds:

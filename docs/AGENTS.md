@@ -10,7 +10,7 @@ Design documents are YAML in the Refinery ontology, one per file, named by slug.
 |---|---|
 | `concepts/deck.yml` | What deck is and does. Start here. |
 | `domain-models/` | Bots, channels, client keys, threads, activity, sessions, and their rules. |
-| `specifications/` | The contracts: `command-line-interface`, `configuration`, `grpc-api`, `events`. Their definitions are under `specifications/assets/`. |
+| `specifications/` | The contracts: `command-line-interface`, `configuration`, `grpc-api`, `events`. Flat definitions sit beside them (`<slug>.<name>.<format>`), and the proto module lives under `specifications/grpc-api/`. |
 | `technical-designs/` | How each part is built: `service`, `client`, `transport`, with their module maps. |
 | `decisions/` | Each real trade-off and why it went the way it did. |
 | `assumptions/`, `risks/`, `terms/` | What is not yet proven, what threatens the outcome, and words with one meaning here. |
@@ -19,8 +19,8 @@ Design documents are YAML in the Refinery ontology, one per file, named by slug.
 
 ## Definitions are the source
 
-- `specifications/assets/grpc-api/deck/v1/deck.proto` is what the Go API code is generated from; edit the proto, not generated code.
-- The JSON Schemas under `specifications/assets/configuration/` and `specifications/assets/events/` are the contracts Go tests validate against, by path from the repository root. The examples there are the repository's annotated example configurations.
+- `specifications/grpc-api/deck/v1/deck.proto` is what the Go API code is generated from; edit the proto, not generated code.
+- The JSON Schemas at `specifications/configuration.client.schema.json`, `specifications/configuration.service.schema.json`, and `specifications/events.activity.schema.json` are the contracts Go tests validate against. Valid downloadable examples live under `docs/user/examples/`, and invalid configuration fixtures live under `internal/config/testdata/invalid/`.
 - The two configuration schemas each carry the same shared `$defs`; change both together.
 
 ## Check
@@ -42,4 +42,4 @@ Each Go package begins with a front-matter comment naming the documents it imple
 
 ## User documentation
 
-`user/` holds one Markdown page per topic, with `title`, `product: deck` and `order` front matter: `overview.md` (first-message walkthrough), `install.md`, `configuration.md` (client and service), `authentication.md` (Transit keys, host key, grants), `posting.md` (post, reply, content flags, personas), `reading.md` (unread, inbox, read, history, listen), `events.md` (subjects, payload, a relay that runs `deck resolve`), and `service.md` (running the container, healthcheck, retention, bots and permissions). A page explains and links to the specification for the exact contract; it does not restate it.
+`user/` holds published Markdown documentation for wyrd.foo, grouped in `user/docs.yml` `nav` by audience (`Users` and `Developers`) and kind (`Tutorials`, `How-to guides`, `Explanation`, and `References`). Published pages never link into builder design folders (`specifications/`, `technical-designs/`, `decisions/`, etc.). Generated reference pages (`command-line.md`, `configuration-reference.md`, `activity-events.md`, `grpc-api.md`) and public definition copies under `user/definitions/` are produced by `task docs:generate` and checked for freshness, link integrity, schema validation, and per-listed-asset publication by `task docs:user:check` (invoked inside `task docs:check` and `task check`).

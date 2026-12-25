@@ -14,7 +14,7 @@ config_dir="$home/.config/deck"
 [[ ! -e "$config_dir" ]] || { echo "$config_dir already exists; run on a disposable macOS runner" >&2; exit 1; }
 trap 'rm -rf "$proof" "$config_dir"' EXIT
 mkdir -p "$config_dir"
-cp docs/specifications/assets/configuration/examples/client.yml "$config_dir/config.yml"
+cp docs/user/examples/client.yml "$config_dir/config.yml"
 printf '\nstore:\n  path: %s/store.db\n' "$proof" >> "$config_dir/config.yml"
 CGO_ENABLED=0 go build -trimpath -o "$proof/deck" ./cmd/deck
 probe() {

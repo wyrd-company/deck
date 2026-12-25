@@ -1,21 +1,22 @@
 ---
-title: Authentication
+title: Authenticate clients and the service
 product: deck
-order: 3
 ---
 
-Each client signs its SSH connection with an ed25519 key in OpenBao or Vault
-Transit. deck reads only the public key; Transit signs the handshake without
-exporting the private key. The service accepts public keys configured under
-`keys`, each with its own grants.
+# Authenticate clients and the service
 
-Create a Transit key on the mount you choose, then configure the client's
-`vault` address and `key`:
+Clients authenticate SSH connections using ed25519 keys held in OpenBao or Vault Transit so private keys never leave the secret store. The service authenticates itself with an ed25519 SSH host key read from OpenBao or Vault KV v2 and enforces per-client grants on every RPC.
+
+## Set up a client Transit key
+
+Create an ed25519 Transit key on your chosen mount:
 
 ```sh
 bao secrets enable -path=identities transit
 bao write identities/keys/agent type=ed25519
 ```
+
+Point your client configuration at the OpenBao or Vault endpoint and Transit key (this snippet is part of a client file; start from the complete [annotated client example](examples/client.yml)):
 
 ```yaml
 vault:
@@ -25,45 +26,38 @@ key:
   name: agent
 ```
 
-This is part of the client configuration, not a complete file. See the
-[annotated client example](https://github.com/wyrd-company/deck/blob/main/docs/specifications/assets/configuration/examples/client.yml)
-for the other required fields. For a direct Vault connection, configure
-`vault.auth.token_file` or `vault.auth.approle`; a socket proxy can authenticate
-requests itself. deck reads no `VAULT_*`, `BAO_*`, proxy, or TLS environment
-settings. See the [configuration specification](https://github.com/wyrd-company/deck/blob/main/docs/specifications/configuration.yml)
-for supported addresses, CA configuration and authentication.
+For a direct Vault connection instead of an authenticating socket proxy, configure `vault.auth.token_file` or `vault.auth.approle`. `deck` reads no `VAULT_*`, `BAO_*`, proxy, or TLS environment variables; see [Configuration reference](configuration-reference.md) for every Vault option.
 
-The client's Vault policy needs `read` on `identities/keys/agent` and `update`
-on `identities/sign/agent`. Run:
+Give the client's Vault policy `read` on `identities/keys/agent` and `update` on `identities/sign/agent`, then print the client's public key line and fingerprint:
 
 ```sh
 deck config key --config /path/to/client/config.yml
 ```
 
-It prints one authorized-keys line with comment `deck:agent`, followed by its
-SHA256 fingerprint. Add the public line under the service's `keys`:
+```text
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDJBAVStrSM+G5/wGNI7sSyA1HkajqVZEN/xUSQHp+j6 deck:agent
+SHA256:l/nv7oTOpsWFYW3nQ0DQ/9wU8fLohsqt66JjgrF00AA
+```
+
+## Register the client key and grants on the service
+
+Add the printed public-key line under `keys` in the service configuration, replacing `<printed-public-key>` with the line from `deck config key`:
 
 ```yaml
 keys:
   - name: agent
-    public_key: ssh-ed25519 REPLACE_WITH_THE_PRINTED_PUBLIC_KEY deck:agent
+    public_key: <printed-public-key>
     grants:
       - bot: helper
         server: "1287000000000000001"
         channels: ["1287000000000000002"]
 ```
 
-A grant names a configured bot, one Discord server and that server's parent
-channels. `channels: ["*"]` covers only the named server through that bot.
-Grants apply to sending, history and metadata as well as activity. The service
-checks the bot before it asks Discord about a target, and uses Discord metadata
-or its touched-thread registry to find the actual server and parent channel.
-A refusal uses the same `PERMISSION_DENIED` response for every ungranted target.
-Lists include only granted channels. Client allow/deny lists can narrow this
-access further.
+Each grant names a configured bot, one Discord server snowflake, and either an explicit list of parent channel snowflakes or `["*"]` (every channel in that server through that bot). Grants apply uniformly to posting, replying, reading history, listing channels, and receiving activity. Unpermitted or invisible targets return the same `PERMISSION_DENIED` error (CLI exit `3`). Clients can narrow access further with `channels.allow` and `channels.deny`.
 
-The service also needs an SSH host key. Generate an unencrypted OpenSSH
-ed25519 private key, store it in a KV v2 field, and configure that reference:
+## Set up and pin the service SSH host key
+
+Generate an unencrypted OpenSSH ed25519 private key, store it in a KV v2 field, and reference it under `host_key` in `service.yml`:
 
 ```sh
 ssh-keygen -t ed25519 -N '' -f deck-host
@@ -77,27 +71,25 @@ host_key:
   field: private_key
 ```
 
-The service's Vault policy needs `read` on `hosts/data/deck/host`, together with
-the separately configured bot-token and NATS-credential paths. The KV mount
-must exist and use KV v2. The service reads secrets serially during startup
-and keeps the host key in memory; an existing service accepts connections
-without further Vault reads.
+Give the service's Vault policy `read` on `hosts/data/deck/host` alongside its bot-token and NATS-credential paths. The mount must be KV v2. Print the service's public host-key line and fingerprint (this contacts Vault only and never prints private material):
 
 ```sh
 deck service host-key --config /etc/deck/config.yml
 ```
 
-It prints the host's public line and SHA256 fingerprint. Put the public line in
-the client's `service.host_key`. The client checks this exact key, reads no
-`known_hosts` file, and fails if the server presents another key. Both key
-commands support `--json`, producing `public_key` and `fingerprint` fields.
-They contact Vault only and never print private material or signatures.
+Copy the printed `ssh-ed25519 ...` line into `service.host_key` in each client configuration. Clients pin this exact key, ignore `known_hosts`, and fail with exit `1` if the service presents any other key. Both `deck config key` and `deck service host-key` support `--json`, emitting `{"public_key": "...", "fingerprint": "..."}`.
 
-Restart the service after changing configured public keys, grants or the host
-key. After rotating a Transit key, run `deck config key` again and replace the
-service's configured public line; its configured name can stay the same. A
-connection pins the Transit version it first read, so a concurrent rotation
-cannot change the identity signing that handshake. After rotating the host
-key, update the clients' pins before connecting. See the
-[transport design](https://github.com/wyrd-company/deck/blob/main/docs/technical-designs/transport.yml) for protocol and timeout
-details.
+## Rotate keys and verify
+
+Restart the service whenever you change `keys`, grants, or `host_key`:
+
+- **Rotating a client Transit key:** Rotate the key in Transit, run `deck config key`, replace `public_key` under the same client name in `service.yml`, and restart the service. Each connection pins the Transit key version read at handshake start so concurrent rotation cannot split a handshake. Existing own-send recognition continues working across rotations (see [Sessions, cursors, and local state](sessions-and-cursors.md#own-message-recognition-across-rotations-and-renames)).
+- **Rotating the service host key:** Store the new key in KV v2, print its public line with `deck service host-key`, update `service.host_key` on clients, and restart the service.
+
+Confirm that authentication and grants work end to end by running:
+
+```sh
+deck channels --config /path/to/client/config.yml
+```
+
+A successful run prints your granted channels and exits `0`. See [Service startup, transport, and recovery](service-architecture.md#ssh-subsystem-transport-and-connection-limits) for SSH subsystem protocol, keepalive, and timeout details.
