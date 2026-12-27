@@ -31,7 +31,7 @@
     "node": ">=22"
   },
   "optionalDependencies": {
-    "@wyrd-company/deck-darwin-arm64": "0.0.0",
+    "@wyrd-company/deck-darwin-arm64": "0.1.4",
     "@wyrd-company/deck-darwin-x64": "0.0.0",
     "@wyrd-company/deck-linux-arm64": "0.0.0",
     "@wyrd-company/deck-linux-x64": "0.0.0"
