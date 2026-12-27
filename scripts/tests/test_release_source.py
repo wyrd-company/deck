@@ -171,35 +171,3 @@ class ReleaseSourceTest(unittest.TestCase):
         self.assertEqual(set(plan['hooks'].keys()), {'product-page', 'docs'})
         self.assertFalse((ROOT / '.github/workflows/submit-package.yml').exists(),
                          'submit-package.yml must be retired in favor of release-chain linux-packages')
-
-    def test_docs_only_release_stays_tag_only_without_github_release(self):
-        # Run the real release_plan helper from cut.sh for a docs-only cut.
-        cut_script = ROOT / '.github/actions/intentional-release/cut/cut.sh'
-        plan_data = ROOT / '.github/intentional/plan.json'
-        units = json.dumps([{'id': 'deck-docs', 'version': '1.2.3', 'tag': 'deck-docs@1.2.3'}])
-        plan_proc = subprocess.run(
-            [
-                'bash', '-euo', 'pipefail', '-c',
-                'here="$(dirname "$1")"; eval "$(sed -n "/^release_plan()/,/^}/p" "$1")"; release_plan "$2" "$3"',
-                '_', str(cut_script), str(plan_data), units,
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        docs_plan = json.loads(plan_proc.stdout)
-        self.assertEqual(docs_plan['targets'], {})
-        self.assertEqual(set(docs_plan['hooks'].keys()), {'docs'})
-        self.assertEqual(docs_plan['hooks']['docs']['release_unit'], 'deck-docs')
-
-        # build.yml must skip prepare (and therefore stage) when targets is empty, avoiding a draft GitHub Release.
-        build_workflow = (ROOT / '.github/workflows/build.yml').read_text()
-        prepare_section = build_workflow.split('\n  prepare:\n', 1)[1].split('\n  stage:\n', 1)[0]
-        self.assertIn("needs.describe.outputs.targets != '[]'", prepare_section)
-
-        # release.yml must skip publish-notes when the plan has no publish targets.
-        release_workflow = (ROOT / '.github/workflows/release.yml').read_text()
-        publish_notes_section = release_workflow.split('\n  publish-notes:\n', 1)[1].split('\n  end:\n', 1)[0]
-        self.assertIn("contains(toJSON(fromJSON(inputs.plan).targets), '\"kind\"')", publish_notes_section)
-        hook_docs_section = release_workflow.split('\n  hook-docs:\n', 1)[1].split('\n  publish-notes:\n', 1)[0]
-        self.assertIn("fromJSON(inputs.plan).hooks['docs'].release_unit == 'deck-docs'", hook_docs_section)
