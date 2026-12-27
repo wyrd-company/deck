@@ -233,10 +233,13 @@ jobs:
 
   publish-notes:
     name: Publish the GitHub Release
+    # Docs-only releases are tag-only per wyrd.foo's publishing contract; skip
+    # publishing a GitHub Release when the release plan carries no publish targets.
     needs: [claim, build, smoke-github-release, smoke-npm, smoke-homebrew, smoke-ghcr, smoke-linux-packages, publish-github-release, publish-npm, publish-homebrew, publish-ghcr, publish-linux-packages, hook-product-page, hook-docs]
     if: >-
       !failure() && !cancelled() && needs.claim.outputs.claimed == 'true' && needs.build.result == 'success' &&
-      !fromJSON(inputs.plan).targets['github-release']
+      !fromJSON(inputs.plan).targets['github-release'] &&
+      contains(toJSON(fromJSON(inputs.plan).targets), '"kind"')
     runs-on: ubuntu-latest
     permissions:
       contents: write # publishes the GitHub Release and removes staged files by default
