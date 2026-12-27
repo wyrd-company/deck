@@ -3,5 +3,20 @@
   "extends": [
     "github>wyrd-company/.github:renovate-config",
     "local>wyrd-company/deck//.github/intentional/renovate"
+  ],
+  "packageRules": [
+    {
+      "description": "The release build sets the launcher and its platform packages to the same version.",
+      "matchManagers": ["npm"],
+      "matchFileNames": ["npm/package.json"],
+      "matchDepTypes": ["optionalDependencies"],
+      "matchPackageNames": [
+        "@wyrd-company/deck-darwin-arm64",
+        "@wyrd-company/deck-darwin-x64",
+        "@wyrd-company/deck-linux-arm64",
+        "@wyrd-company/deck-linux-x64"
+      ],
+      "enabled": false
+    }
   ]
 }
