@@ -201,7 +201,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: contains(fromJSON(env.TARGETS), 'npm')
         with:
-          node-version: "26"
+          node-version: "24"
       - name: Create the npm recipe output directory
         if: contains(fromJSON(env.TARGETS), 'npm')
         run: mkdir -- "$RUNNER_TEMP/npm-build"
