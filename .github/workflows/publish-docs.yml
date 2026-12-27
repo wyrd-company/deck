@@ -1,15 +1,19 @@
 name: Publish to wyrd.foo
 
-# A successful Release run from a pushed release tag publishes docs, and an
-# operator can publish docs alone (for example a deck-docs@X.Y.Z tag after a
-# docs-only release) with a manual run that names the source ref. A main-branch
-# push, a pull request and a docs tag push publish nothing by themselves. The
-# Release workflow is tag-only; following it lets wyrd.foo read its completed
-# GitHub Release.
+# Publishes docs/user and release data to wyrd.foo. The Release workflow calls
+# it for deck and deck-docs, passing the appropriate unit tag as ref. For a
+# manual run, pass a tag or commit as ref.
 on:
-  workflow_run:
-    workflows: [Release]
-    types: [completed]
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: false
+    secrets:
+      WYRD_TOOLS_DOCS_PUBLISHER_APP_ID:
+        required: true
+      WYRD_TOOLS_DOCS_PUBLISHER_PRIVATE_KEY:
+        required: true
   workflow_dispatch:
     inputs:
       ref:
@@ -22,12 +26,9 @@ permissions:
 
 jobs:
   publish:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == github.repository)
     uses: wyrd-company/wyrd.foo/.github/workflows/publish-docs.yml@5b0c4d53299c778e83426e0946274ba715447f92 # v2
     with:
-      ref: ${{ inputs.ref || github.event.workflow_run.head_branch }}
-    secrets: inherit
+      ref: ${{ inputs.ref || github.ref_name }}
+    secrets:
+      WYRD_TOOLS_DOCS_PUBLISHER_APP_ID: ${{ secrets.WYRD_TOOLS_DOCS_PUBLISHER_APP_ID }}
+      WYRD_TOOLS_DOCS_PUBLISHER_PRIVATE_KEY: ${{ secrets.WYRD_TOOLS_DOCS_PUBLISHER_PRIVATE_KEY }}

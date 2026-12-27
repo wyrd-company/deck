@@ -25,14 +25,14 @@ brew install wyrd-company/tools/deck
 
 ## npm
 
-With Node.js 22 or newer and `tar` installed:
+With Node.js 22 or newer:
 
 ```sh
 npm install --global @wyrd-company/deck
 deck --version
 ```
 
-The install script downloads the package version's exact GitHub release archive for the host's OS and CPU, verifies it against `checksums.txt`, and installs the native executable. npm lifecycle scripts must be enabled; if your policy disables them, run `node install.js` in the installed package directory or install from a release archive instead.
+The package delivers the native executable through platform-specific optional dependency packages (`@wyrd-company/deck-linux-x64`, `@wyrd-company/deck-linux-arm64`, `@wyrd-company/deck-darwin-x64`, `@wyrd-company/deck-darwin-arm64`), with no lifecycle or `postinstall` scripts, so it also works with `pnpm add --global @wyrd-company/deck`.
 
 ## APT, RPM and AUR
 
@@ -91,10 +91,10 @@ Your configuration files are outside the package and stay untouched.
 
 ## Release archives
 
-Download an archive and `checksums.txt` from the same [GitHub release](https://github.com/wyrd-company/deck/releases). Archives are named `deck_<version>_<os>_<cpu>.tar.gz`, where `<os>` is `linux` or `darwin` and `<cpu>` is `x86_64` or `aarch64`. Replace `<version>` (shown as `1.2.3` below) with the release you downloaded and verify the checksum before extracting:
+Download an archive and `SHA256SUMS` from the same [GitHub release](https://github.com/wyrd-company/deck/releases). Archives are named `deck_<version>_<os>_<cpu>.tar.gz`, where `<os>` is `linux` or `darwin` and `<cpu>` is `x86_64` or `aarch64`. Replace `<version>` (shown as `1.2.3` below) with the release you downloaded and verify the checksum before extracting:
 
 ```sh
-grep '  deck_1.2.3_linux_x86_64.tar.gz$' checksums.txt | sha256sum --check &&
+grep '  deck_1.2.3_linux_x86_64.tar.gz$' SHA256SUMS | sha256sum --check &&
   tar -xzf deck_1.2.3_linux_x86_64.tar.gz &&
   mkdir -p "$HOME/.local/bin" &&
   install -m 0755 deck "$HOME/.local/bin/deck"

@@ -77,57 +77,28 @@ or `task config:home:check` on Linux. Use `task --list` for task descriptions;
 
 ## Releases
 
-The publisher, Homebrew, npm installer and AUR fetch source tags and release
-assets anonymously. The release gate resolves the tag from outside the checkout
-with inherited credentials
-and Git configuration removed, and refuses a private repository or a missing tag
-before any publishing job can run. Run `task release:source:check
-RELEASE_VERSION=1.2.3` to check an existing tag without publishing anything.
+[Intentional](https://intentional.foo/) is the version and release mechanism, orchestrated by the Intentional Release chain (`release-chain@0.5.11` managed by Toha in `.toha.json`). For a normal release, contributors record user-visible changes in their pull requests with `task intent:add MESSAGE="Describe the change"` (or `UNIT=deck-docs` for docs-only changes) and merge to `main` after review and passing CI. Do not manually run `task release:apply` or `task release:tag` or push release tags for a normal release: pushing a tag no longer triggers `release.yml`, and manually applying intents consumes them before the automated cut.
 
-[Intentional](https://intentional.foo/) is the version and release mechanism.
-Record changes through `task intent:add`. Until a baseline release tag exists,
-`task intentional:check` uses `intentional status`. The operator establishes the
-baseline with intentional before planning a release. For a normal release:
+You can preview pending releases locally with `task release:plan PLAN=/tmp/deck-release-plan.json` and validate intents with `task intentional:check`. Until a baseline release tag exists, `task intentional:check` uses `intentional status`. Homebrew, `repo.wyrd.foo` (APT/RPM), and AUR fetch public release assets and source tags anonymously; `task release:source:check RELEASE_VERSION=1.2.3` is available as a manual local check to verify that an existing tag resolves anonymously without publishing anything (it does not run as an automatic gate in the release chain).
 
-```sh
-task release:plan PLAN=/tmp/deck-release-plan.json
-task release:apply
-# Review and commit the applied changelog/intent changes through your git operator.
-task release:tag PLAN=/tmp/deck-release-plan.json
-# Push the resulting bare SemVer tag (for example 1.2.3) through your git operator.
-```
+When `CI` succeeds on `main`, `version.yml` cuts any pending intents, commits version bumps and changelogs, tags the release, and dispatches `release.yml` via `workflow_dispatch` with the release tag and plan:
 
-Keep the saved plan outside tracked files. Never create release tags by hand.
-A main-branch push publishes nothing. A release-tag push:
+1. `build.yml` verifies the release with Intentional. For releases that include the `deck` unit, it builds the four Linux/macOS release archives (`SHA256SUMS` + tarballs) and Linux DEB/RPM packages, packs the pnpm-compatible npm launcher (`@wyrd-company/deck`) and platform binary packages (`@wyrd-company/deck-{linux,darwin}-{x64,arm64}`), renders the Homebrew formula, builds the multi-arch GHCR candidate image, and stages all files on a draft GitHub Release with build provenance attestations. Docs-only releases (`deck-docs` alone) skip asset builds, staging, and GitHub Release creation so they stay tag-only per `wyrd.foo`'s publishing contract.
+2. `smoke.yml` tests every staged target before publishing: extracted archives on native Linux/macOS runners, npm launcher installation via a local registry with `npm` and `pnpm`, Homebrew formula installation on Linux and macOS, the candidate GHCR image by digest, and APT/RPM/AUR package builds.
+3. The publish workflows publish the GitHub Release, npm packages (via npm OIDC Trusted Publishing), Homebrew formula (`wyrd-company/homebrew-tools`), GHCR image tags (`:<version>`, `:<major>.<minor>`, and `:latest`), and Linux packages to `repo.wyrd.foo` (`wyrd-deck` and `wyrd-deck-bin`).
+4. Release hooks call `publish-docs.yml` for `deck` and `deck-docs` to publish `docs/user/` and product metadata to `wyrd.foo`.
 
-1. Checks anonymous source-tag access, validates intentional's changelog notes,
-   and proves the pinned repo.wyrd.foo publisher contract before any publishing
-   job can run.
-2. Creates the GitHub release with Linux/macOS archives, DEB/RPM packages,
-   `checksums.txt`, and notes extracted from `CHANGELOG.md`.
-3. Publishes the multi-arch GHCR image (`:<version>` and `:latest`), generated
-   Homebrew formula to `wyrd-company/homebrew-tools`, and version-matched
-   `@wyrd-company/deck` npm wrapper.
-4. Submits the retained immutable manifest to repo.wyrd.foo, which publishes
-   APT/RPM packages and renders/publishes `wyrd-deck-bin` for AUR.
-5. After Release succeeds, publishes `docs/user/` and product metadata to
-   wyrd.foo through its v2 reusable workflow.
+Secrets needed (configure them separately; no release task creates secrets): `FORMULAE_PUBLISH_KEY`, the organization's SSH deploy key with write access to `homebrew-tools`, `REPO_WYRD_FOO_PUBLISHER_APP_ID`, `REPO_WYRD_FOO_PUBLISHER_PRIVATE_KEY`, `WYRD_TOOLS_DOCS_PUBLISHER_APP_ID`, and `WYRD_TOOLS_DOCS_PUBLISHER_PRIVATE_KEY`. GitHub supplies `GITHUB_TOKEN` for release assets and GHCR; npm publishing uses OIDC Trusted Publishing with no `NPM_TOKEN`.
 
-The publisher is pinned in `Taskfile.yml`, `release.yml`, and `submit-package.yml`.
-Move all three pins together when its approved contract or deck allowlist changes.
-Secrets needed (configure them separately; no release task creates secrets):
-`FORMULAE_PUBLISH_KEY`, the organization's SSH deploy key with write access to
-`homebrew-tools`, `NPM_TOKEN` with publish access to `@wyrd-company/deck`,
-`REPO_WYRD_FOO_PUBLISHER_APP_ID`, `REPO_WYRD_FOO_PUBLISHER_PRIVATE_KEY`,
-`WYRD_TOOLS_DOCS_PUBLISHER_APP_ID`, and `WYRD_TOOLS_DOCS_PUBLISHER_PRIVATE_KEY`
-(the last two for the wyrd.foo documentation workflow). GitHub supplies `GITHUB_TOKEN` for release assets and GHCR; npm provenance uses
-the workflow's OIDC permission.
+### First-time npm publishing and OIDC Trusted Publishing checklist
 
-Recover a failed Release job with GitHub's **Re-run failed jobs** on the original
-tag run. Recover package submission with **Submit package release**, specifying
-the successful Release run ID and tag. It verifies the run, source commit and
-tag, then reuses that run's digest-checked manifest artifact (retained for 90 days).
-A missing retained manifest fails; do not rebuild a handoff from mutable assets.
+`publish-npm.yml` publishes exclusively via npm OIDC Trusted Publishing (`id-token: write`) and publishes the four platform packages before the `@wyrd-company/deck` launcher. Because npm configures Trusted Publishers per package and checks the calling workflow for reusable workflows, an operator must complete this one-time bootstrap before the first automated release cut that publishes the new platform packages:
+
+1. Ensure all five packages exist on `npmjs.com` under the `@wyrd-company` scope before merging a branch with pending `deck` intents: `@wyrd-company/deck`, `@wyrd-company/deck-linux-x64`, `@wyrd-company/deck-linux-arm64`, `@wyrd-company/deck-darwin-x64`, and `@wyrd-company/deck-darwin-arm64`. For any package that does not exist yet, publish an initial placeholder bootstrap as an organization maintainer at a distinct version (such as `0.0.0`) rather than the upcoming release version, so npm's package settings page is available without consuming the planned release version (`publish-npm.yml` fails if a version already exists on npm with a different tarball integrity, which would require abandoning the release and cutting a newer version).
+2. On `npmjs.com`, add a GitHub Actions Trusted Publisher to all five packages with organization/owner `wyrd-company`, repository `deck`, workflow filename `release.yml` (the calling workflow, not `publish-npm.yml`), no environment name, and direct `npm publish` permission enabled (`--allow-publish` / Allowed actions -> `npm publish`; staging-only permission is insufficient because `publish-npm.yml` runs `npm publish` directly).
+3. Trigger the first automated release cut promptly after configuring Trusted Publishers: `npmjs.com` expires Trusted Publisher configurations that go unused for more than 2 days, so re-verify or re-add them if more than 2 days pass before the first publish.
+
+Recover a failed release with GitHub's **Re-run failed jobs** on the original `release.yml` run, or run `abandon.yml` with the release tag to abandon it.
 
 ## Documentation and media
 
@@ -140,17 +111,7 @@ Start with [the concept](docs/concepts/deck.yml); [the docs guide](docs/AGENTS.m
 [demo source](docs/demo/README.md) for the fixture boundary. `task brand:render`
 regenerates the 1200×630 PNG from its [SVG source](docs/brand/social-preview.svg).
 
-The light and dark marks, social preview and demo are declared in
-[`docs/user/docs.yml`](docs/user/docs.yml). Intentional projects the `deck` and
-`deck-docs` versions into that file. The operator establishes both baselines
-with intentional. A docs-only intent targets `deck-docs:patch`. Docs publish
-automatically after a successful Release triggered by a release-tag push. To
-publish documentation without a code release, record only `deck-docs` intents,
-run the normal plan, apply, commit and tag steps (they create only a
-`deck-docs@X.Y.Z` tag), push that tag, then run **Publish to wyrd.foo** manually
-with that tag as `ref`. Pushing a docs tag alone, or pushing to main, publishes
-nothing. The workflow needs `WYRD_TOOLS_DOCS_PUBLISHER_APP_ID` and
-`WYRD_TOOLS_DOCS_PUBLISHER_PRIVATE_KEY`, for the reusable documentation workflow.
+The light and dark marks, social preview and demo are declared in [`docs/user/docs.yml`](docs/user/docs.yml). Intentional projects the `deck` and `deck-docs` versions into that file. A docs-only intent targets `deck-docs:patch` (`task intent:add UNIT=deck-docs MESSAGE="Describe the docs change"`). When merged to `main` and `CI` passes, `version.yml` cuts the `deck-docs@X.Y.Z` tag and dispatches `release.yml`, which verifies the release, skips package builds and GitHub Release creation (keeping `deck-docs` tag-only per `wyrd.foo`'s publishing contract), and runs the `docs` hook (`publish-docs.yml`) with `ref: deck-docs@X.Y.Z`. For a combined `deck` and `deck-docs` release, both `product-page` and `docs` hooks run after publishing. Operators can also run **Publish to wyrd.foo** (`publish-docs.yml`) manually via `workflow_dispatch` with a tag or commit as `ref`; pushing to `main` or pushing a tag never triggers `publish-docs.yml` directly. The workflow needs `WYRD_TOOLS_DOCS_PUBLISHER_APP_ID` and `WYRD_TOOLS_DOCS_PUBLISHER_PRIVATE_KEY` for the reusable documentation workflow.
 
 With a wyrd.foo checkout and its pnpm dependencies installed, run
 `task docs:validate WYRD_FOO_DIR=/path/to/wyrd.foo -- --offline` to validate pages,

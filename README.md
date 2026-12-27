@@ -72,14 +72,14 @@ Arch Linux, with an AUR helper:
 paru -S wyrd-deck-bin
 ```
 
-Release archive, after downloading an archive and `checksums.txt` from the same
+Release archive, after downloading an archive and `SHA256SUMS` from the same
 [GitHub release](https://github.com/wyrd-company/deck/releases) (Linux x86-64
 example). Each step runs only if the previous one succeeded:
 
 ```sh
 version=1.2.3
 archive="deck_${version}_linux_x86_64.tar.gz"
-grep "  ${archive}$" checksums.txt | sha256sum --check &&
+grep "  ${archive}$" SHA256SUMS | sha256sum --check &&
   tar -xzf "$archive" &&
   mkdir -p "$HOME/.local/bin" &&
   install -m 0755 deck "$HOME/.local/bin/deck"

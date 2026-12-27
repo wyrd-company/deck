@@ -1,0 +1,41 @@
+name: Smoke test the deck candidate image
+description: Verify the candidate container image by digest on linux/amd64 and linux/arm64.
+inputs:
+  image:
+    description: Registry image name
+    required: true
+  digest:
+    description: Expected manifest digest
+    required: true
+  image-ref:
+    description: Candidate image pinned by digest
+    required: true
+  version:
+    description: Expected deck version
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+      with:
+        platforms: arm64
+    - name: Verify image binary on each Linux architecture
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        DIGEST: ${{ inputs.digest }}
+        IMAGE_REF: ${{ inputs.image-ref }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        test "$IMAGE_REF" = "$IMAGE@$DIGEST"
+        for platform in linux/amd64 linux/arm64; do
+          actual="$(docker run --rm --platform "$platform" --entrypoint /usr/local/bin/deck "$IMAGE_REF" --version)"
+          if [[ "$actual" != "$VERSION" ]]; then
+            echo "::error::Expected deck --version '$VERSION' on $platform, got '$actual'."
+            exit 1
+          fi
+          docker run --rm --platform "$platform" --entrypoint /usr/local/bin/deck \
+            --mount "type=bind,src=$(pwd)/docs/user/examples/service.yml,dst=/etc/deck/config.yml,readonly" \
+            "$IMAGE_REF" service validate --config /etc/deck/config.yml
+        done

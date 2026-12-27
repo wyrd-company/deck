@@ -1,0 +1,39 @@
+name: Smoke test deck's staged release archive
+description: Runs the extracted deck binary on its native runner and verifies its version, help, and bundled example configs.
+inputs:
+  target:
+    description: Build target name (linux_x86_64, linux_aarch64, darwin_x86_64, or darwin_aarch64)
+    required: true
+  version:
+    description: Expected version reported by deck --version
+    required: true
+  files-directory:
+    description: Directory holding the release's checked files
+    required: true
+  archive-directory:
+    description: Directory the release chain extracted the target's archive into
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Exercise extracted deck binary
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        VERSION: ${{ inputs.version }}
+        ARCHIVE: ${{ inputs.archive-directory }}
+      run: |
+        set -euo pipefail
+        for file in deck LICENSE README.md client.example.yml service.example.yml; do
+          test -f "$ARCHIVE/$file" || { echo "::error::Archive for $TARGET is missing $file."; exit 1; }
+        done
+        executable="$ARCHIVE/deck"
+        chmod +x "$executable" 2>/dev/null || true
+        actual="$("$executable" --version)"
+        if [[ "$actual" != "$VERSION" ]]; then
+          echo "::error::Expected deck --version '$VERSION', got '$actual'."
+          exit 1
+        fi
+        "$executable" --help > /dev/null
+        "$executable" config validate --config "$ARCHIVE/client.example.yml"
+        "$executable" service validate --config "$ARCHIVE/service.example.yml"

@@ -66,7 +66,7 @@ products:
             command: paru -S wyrd-deck-bin
           - method: archive
             os: [macos, linux]
-            command: See https://github.com/wyrd-company/deck/releases for archives and checksums.txt.
+            command: See https://github.com/wyrd-company/deck/releases for archives and SHA256SUMS.
       - kind: app
         install:
           - method: docker
