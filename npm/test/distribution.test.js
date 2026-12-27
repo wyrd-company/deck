@@ -7,122 +7,201 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { EventEmitter } = require('node:events');
-const { Readable } = require('node:stream');
-const installer = require('../install');
 const launcher = require('../bin/deck');
+const builder = require('../../scripts/build-npm-packages');
 
-function fixture(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-npm-test-'));
+const PACKAGE_JSON = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
+
+function makeReleaseFixture(t, version = '1.2.3') {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-npm-fixture-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  fs.writeFileSync(path.join(dir, 'deck'), '#!/bin/sh\nprintf "%s\\n" "$@"\nexit 7\n', { mode: 0o755 });
-  const archive = path.join(dir, 'deck_1.2.3_linux_x86_64.tar.gz');
-  assert.equal(spawnSync('tar', ['-czf', archive, '-C', dir, 'deck']).status, 0);
-  return { dir, archive, hash: crypto.createHash('sha256').update(fs.readFileSync(archive)).digest('hex') };
+  const filesDir = path.join(dir, 'files');
+  const outDir = path.join(dir, 'out');
+  fs.mkdirSync(filesDir, { recursive: true });
+  fs.mkdirSync(outDir, { recursive: true });
+
+  const checksums = [];
+  for (const target of builder.TARGETS) {
+    const stage = path.join(dir, `stage-${target.archiveSuffix}`);
+    fs.mkdirSync(stage, { recursive: true });
+    fs.writeFileSync(
+      path.join(stage, 'deck'),
+      `#!/bin/sh\nif [ "$1" = "--version" ]; then printf '%s\\n' "${version}"; exit 0; fi\nprintf '%s\\n' "$@"\nexit 7\n`,
+      { mode: 0o755 },
+    );
+    const archiveName = `deck_${version}_${target.archiveSuffix}.tar.gz`;
+    const archivePath = path.join(filesDir, archiveName);
+    assert.equal(spawnSync('tar', ['-czf', archivePath, '-C', stage, 'deck']).status, 0);
+    const hash = crypto.createHash('sha256').update(fs.readFileSync(archivePath)).digest('hex');
+    checksums.push(`${hash}  ${archiveName}`);
+  }
+  fs.writeFileSync(path.join(filesDir, 'SHA256SUMS'), `${checksums.join('\n')}\n`);
+  return { dir, filesDir, outDir };
 }
 
-test('all supported targets select exact versioned release assets; others fail', () => {
-  for (const [platform, arch, expected] of [
-    ['linux', 'x64', 'linux_x86_64'], ['linux', 'arm64', 'linux_aarch64'],
-    ['darwin', 'x64', 'darwin_x86_64'], ['darwin', 'arm64', 'darwin_aarch64']]) {
-    assert.equal(installer.releaseUrls('1.2.3', installer.selectTarget(platform, arch)).archive,
-      `https://github.com/wyrd-company/deck/releases/download/1.2.3/deck_1.2.3_${expected}.tar.gz`);
+test('launcher package has no install lifecycle scripts and declares exact optionalDependencies', () => {
+  const scripts = PACKAGE_JSON.scripts || {};
+  for (const hook of ['preinstall', 'install', 'postinstall']) {
+    assert.equal(scripts[hook], undefined, `launcher must not define ${hook}`);
   }
-  assert.throws(() => installer.selectTarget('win32', 'x64'), /unsupported/);
-  assert.throws(() => installer.selectTarget('linux', 'ia32'), /unsupported/);
-  for (const value of ['v1.2.3', '1.2.3-rc.1', '01.2.3', '../1']) {
-    assert.throws(() => installer.releaseUrls(value, installer.selectTarget('linux', 'x64')), /version/);
+  const optional = PACKAGE_JSON.optionalDependencies || {};
+  assert.deepEqual(
+    Object.keys(optional).sort(),
+    Object.values(launcher.PLATFORM_PACKAGES).sort(),
+  );
+  for (const [pkg, version] of Object.entries(optional)) {
+    assert.equal(version, PACKAGE_JSON.version, `${pkg} must match launcher version`);
   }
 });
 
-test('installs a real checksum-verified tar executable and launcher preserves args/exit', async (t) => {
-  const f = fixture(t);
-  const asset = path.basename(f.archive);
-  const destination = await installer.install({
-    packageRoot: f.dir, packageMetadata: { version: '1.2.3' },
-    target: installer.selectTarget('linux', 'x64'),
-    download: async (url, dest) => {
-      if (url.endsWith('/checksums.txt')) fs.writeFileSync(dest, `${f.hash}  ${asset}\n`);
-      else fs.copyFileSync(f.archive, dest);
+test('platformPackage maps all four supported targets and rejects others', () => {
+  assert.equal(launcher.platformPackage('linux', 'x64'), '@wyrd-company/deck-linux-x64');
+  assert.equal(launcher.platformPackage('linux', 'arm64'), '@wyrd-company/deck-linux-arm64');
+  assert.equal(launcher.platformPackage('darwin', 'x64'), '@wyrd-company/deck-darwin-x64');
+  assert.equal(launcher.platformPackage('darwin', 'arm64'), '@wyrd-company/deck-darwin-arm64');
+  assert.throws(() => launcher.platformPackage('win32', 'x64'), /unsupported/);
+  assert.throws(() => launcher.platformPackage('linux', 'ia32'), /unsupported/);
+});
+
+test('executablePath resolves the native binary from the platform package', () => {
+  const resolved = launcher.executablePath(
+    'linux',
+    'x64',
+    (id) => {
+      assert.equal(id, '@wyrd-company/deck-linux-x64/package.json');
+      return '/fake/node_modules/@wyrd-company/deck-linux-x64/package.json';
     },
-  });
-  fs.copyFileSync(path.join(__dirname, '../bin/deck.js'), path.join(f.dir, 'bin/deck.js'));
-  const result = spawnSync(process.execPath, [path.join(f.dir, 'bin/deck.js'), 'a b', '--json'], { encoding: 'utf8' });
-  assert.equal(destination, path.join(f.dir, 'bin/deck-native'));
-  assert.equal(result.status, 7);
-  assert.equal(result.stdout, 'a b\n--json\n');
+  );
+  assert.equal(resolved, '/fake/node_modules/@wyrd-company/deck-linux-x64/bin/deck');
 });
 
-test('checksum mismatch and ambiguous/missing checksum fail before extraction', async (t) => {
-  const f = fixture(t);
-  const asset = path.basename(f.archive);
-  for (const contents of [`${'0'.repeat(64)}  ${asset}\n`, `${f.hash}  ${asset}\n${f.hash}  ${asset}\n`]) {
-    let extracted = false;
-    await assert.rejects(installer.install({
-      packageRoot: f.dir, packageMetadata: { version: '1.2.3' },
-      target: installer.selectTarget('linux', 'x64'),
-      download: async (url, dest) => {
-        if (url.endsWith('/checksums.txt')) fs.writeFileSync(dest, contents);
-        else fs.copyFileSync(f.archive, dest);
-      },
-      extractExecutable: () => { extracted = true; },
-    }), /checksum mismatch|exactly one/);
-    assert.equal(extracted, false, 'must reject before extraction');
-  }
-  assert.throws(() => installer.parseChecksum('', 'deck.tar.gz'), /exactly one/);
-  assert.throws(() => installer.parseChecksum(`${f.hash}  deck.tar.gz\n${f.hash}  deck.tar.gz`, 'deck.tar.gz'), /exactly one/);
-  assert.equal(fs.existsSync(path.join(f.dir, 'bin/deck-native')), false);
-});
-
-test('unsafe archive paths, missing and duplicate executables fail', () => {
-  const target = installer.selectTarget('linux', 'x64');
-  for (const entries of [['../deck'], ['/deck'], ['C:/deck'], ['x/../deck'], ['README.md'], ['deck', 'deck']]) {
-    assert.throws(() => installer.validateArchiveEntries(entries, target));
-  }
-});
-
-function response(status, location, body = '') {
-  const result = Readable.from([body]);
-  result.statusCode = status;
-  result.headers = location ? { location } : {};
-  return result;
-}
-function fakeGet(responses) {
-  return (_url, _options, callback) => {
-    const request = new EventEmitter();
-    request.setTimeout = () => {};
-    queueMicrotask(() => callback(responses.shift()));
-    return request;
-  };
-}
-test('downloads enforce HTTPS, HTTP success, redirect cap and clean partial files', async (t) => {
-  const f = fixture(t);
-  const dest = path.join(f.dir, 'download');
-  await installer.download('https://github.com/start', dest, { get: fakeGet([
-    response(302, 'https://assets.example/file'), response(200, null, 'archive')]) });
-  assert.equal(fs.readFileSync(dest, 'utf8'), 'archive');
-  fs.rmSync(dest);
-  await assert.rejects(installer.download('http://example.com', dest), /HTTPS/);
-  await assert.rejects(installer.download('https://example.com', dest, { get: fakeGet([response(404)]) }), /HTTP 404/);
-  await assert.rejects(installer.download('https://example.com', dest, { get: fakeGet([response(302, 'http://example.com')]) }), /HTTPS/);
-  await assert.rejects(installer.download('https://example.com', dest, { maxRedirects: 0, get: fakeGet([response(302, '/again')]) }), /redirects/);
-  const broken = new Readable({ read() { this.push('partial'); this.destroy(new Error('stream broke')); } });
-  broken.statusCode = 200;
-  broken.headers = {};
-  await assert.rejects(installer.download('https://example.com', dest, { get: fakeGet([broken]) }), /stream broke/);
-  assert.equal(fs.existsSync(dest + '.partial'), false);
-});
-
-test('launcher forwards termination and returns nonzero for missing executable', () => {
+test('launcher forwards termination and returns nonzero when package or binary is missing', () => {
   const proc = new EventEmitter();
   const child = new EventEmitter();
   let killed;
   child.kill = (signal) => { killed = signal; };
-  launcher.run([], { processObject: proc, exists: () => true, spawn: () => child, platform: 'linux' });
+  launcher.run([], {
+    processObject: proc,
+    binary: '/fake/bin/deck',
+    exists: () => true,
+    spawn: () => child,
+    platform: 'linux',
+  });
   proc.emit('SIGTERM');
   assert.equal(killed, 'SIGTERM');
   child.emit('exit', null, 'SIGTERM');
   assert.equal(proc.exitCode, 143);
   assert.equal(proc.listenerCount('SIGTERM'), 0);
-  launcher.run([], { processObject: proc, exists: () => false, error: () => {} });
-  assert.equal(proc.exitCode, 1);
+
+  const missingPkgProc = {};
+  const errors = [];
+  launcher.run([], {
+    processObject: missingPkgProc,
+    platform: 'linux',
+    arch: 'x64',
+    resolve: () => { throw new Error('MODULE_NOT_FOUND'); },
+    error: (msg) => errors.push(msg),
+  });
+  assert.equal(missingPkgProc.exitCode, 1);
+  assert.match(errors[0], /@wyrd-company\/deck-linux-x64/);
+
+  const missingBinProc = {};
+  launcher.run([], {
+    processObject: missingBinProc,
+    binary: '/nonexistent/deck',
+    exists: () => false,
+    error: () => {},
+  });
+  assert.equal(missingBinProc.exitCode, 1);
+});
+
+test('build-npm-packages packs launcher and 4 platform packages with exact versions and os/cpu', (t) => {
+  const f = makeReleaseFixture(t, '1.2.3');
+  const packed = builder.buildPackages({
+    version: '1.2.3',
+    filesDir: f.filesDir,
+    outputDir: f.outDir,
+  });
+  assert.equal(packed.length, 5);
+  assert.deepEqual(
+    packed.map((p) => p.filename).sort(),
+    [
+      'wyrd-company-deck-1.2.3.tgz',
+      'wyrd-company-deck-darwin-arm64-1.2.3.tgz',
+      'wyrd-company-deck-darwin-x64-1.2.3.tgz',
+      'wyrd-company-deck-linux-arm64-1.2.3.tgz',
+      'wyrd-company-deck-linux-x64-1.2.3.tgz',
+    ],
+  );
+
+  // Inspect packed platform package and launcher package.json from the tarballs.
+  const inspectDir = path.join(f.dir, 'inspect');
+  fs.mkdirSync(inspectDir, { recursive: true });
+  const launcherDir = path.join(inspectDir, 'launcher');
+  fs.mkdirSync(launcherDir);
+  assert.equal(
+    spawnSync('tar', ['-xzf', path.join(f.outDir, 'wyrd-company-deck-1.2.3.tgz'), '-C', launcherDir]).status,
+    0,
+  );
+  const packedLauncher = JSON.parse(fs.readFileSync(path.join(launcherDir, 'package/package.json'), 'utf8'));
+  assert.equal(packedLauncher.version, '1.2.3');
+  assert.equal(packedLauncher.scripts.postinstall, undefined);
+  assert.deepEqual(packedLauncher.optionalDependencies, {
+    '@wyrd-company/deck-darwin-arm64': '1.2.3',
+    '@wyrd-company/deck-darwin-x64': '1.2.3',
+    '@wyrd-company/deck-linux-arm64': '1.2.3',
+    '@wyrd-company/deck-linux-x64': '1.2.3',
+  });
+
+  const platDir = path.join(inspectDir, 'linux-x64');
+  fs.mkdirSync(platDir);
+  assert.equal(
+    spawnSync('tar', ['-xzf', path.join(f.outDir, 'wyrd-company-deck-linux-x64-1.2.3.tgz'), '-C', platDir]).status,
+    0,
+  );
+  const packedPlat = JSON.parse(fs.readFileSync(path.join(platDir, 'package/package.json'), 'utf8'));
+  assert.equal(packedPlat.version, '1.2.3');
+  assert.deepEqual(packedPlat.os, ['linux']);
+  assert.deepEqual(packedPlat.cpu, ['x64']);
+
+  // Execute the launcher resolving the unpacked platform package.
+  const nm = path.join(inspectDir, 'node_modules/@wyrd-company');
+  fs.mkdirSync(nm, { recursive: true });
+  fs.renameSync(path.join(launcherDir, 'package'), path.join(nm, 'deck'));
+  fs.renameSync(path.join(platDir, 'package'), path.join(nm, 'deck-linux-x64'));
+  if (process.platform === 'linux' && process.arch === 'x64') {
+    const result = spawnSync(process.execPath, [path.join(nm, 'deck/bin/deck.js'), 'a b', '--json'], {
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 7);
+    assert.equal(result.stdout, 'a b\n--json\n');
+  }
+});
+
+test('build-npm-packages rejects checksum mismatch, duplicate checksums, and unsafe tar entries', (t) => {
+  const f = makeReleaseFixture(t, '1.2.3');
+  const sumsPath = path.join(f.filesDir, 'SHA256SUMS');
+  const original = fs.readFileSync(sumsPath, 'utf8');
+
+  // Corrupt checksum
+  fs.writeFileSync(sumsPath, original.replace(/^[0-9a-f]{64}/, '0'.repeat(64)));
+  assert.throws(
+    () => builder.buildPackages({ version: '1.2.3', filesDir: f.filesDir, outputDir: f.outDir }),
+    /checksum mismatch/,
+  );
+
+  // Duplicate checksum
+  const firstLine = original.split('\n')[0];
+  fs.writeFileSync(sumsPath, `${original}${firstLine}\n`);
+  assert.throws(
+    () => builder.buildPackages({ version: '1.2.3', filesDir: f.filesDir, outputDir: f.outDir }),
+    /exactly one/,
+  );
+
+  for (const entries of [['../deck'], ['/deck'], ['C:/deck'], ['x/../deck'], ['README.md'], ['deck', 'deck']]) {
+    assert.throws(() => builder.validateArchiveEntries(entries));
+  }
+  for (const badVersion of ['v1.2.3', '01.2.3', '../1']) {
+    assert.throws(() => builder.validateVersion(badVersion), /SemVer/);
+  }
 });

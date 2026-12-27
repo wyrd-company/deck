@@ -1,0 +1,27 @@
+name: Build deck npm packages
+description: Pack the @wyrd-company/deck launcher and platform binary packages from the GitHub Release archives.
+inputs:
+  version:
+    description: Version of the deck release unit
+    required: true
+  output-directory:
+    description: Existing directory to write the npm pack tarballs to
+    required: true
+  files-directory:
+    description: Directory holding the collected GitHub Release archives and SHA256SUMS
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Pack launcher and platform packages
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        OUTPUT_DIRECTORY: ${{ inputs.output-directory }}
+        FILES_DIRECTORY: ${{ inputs.files-directory }}
+      run: |
+        set -euo pipefail
+        node scripts/build-npm-packages.js \
+          --version "$VERSION" \
+          --files-dir "$FILES_DIRECTORY" \
+          --output-dir "$OUTPUT_DIRECTORY"

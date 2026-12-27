@@ -3,13 +3,41 @@
   "version": "0.0.0",
   "description": "Discord conversations for agents through a secret-holding service",
   "homepage": "https://github.com/wyrd-company/deck#readme",
-  "repository": { "type": "git", "url": "git+https://github.com/wyrd-company/deck.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wyrd-company/deck.git"
+  },
   "license": "Apache-2.0",
-  "bin": { "deck": "bin/deck.js" },
-  "scripts": { "postinstall": "node install.js", "test": "node --test test/*.test.js" },
-  "files": ["LICENSE", "README.md", "bin/deck.js", "install.js"],
-  "os": ["linux", "darwin"],
-  "cpu": ["x64", "arm64"],
-  "engines": { "node": ">=22" },
-  "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org" }
+  "bin": {
+    "deck": "bin/deck.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "bin/deck.js"
+  ],
+  "os": [
+    "linux",
+    "darwin"
+  ],
+  "cpu": [
+    "x64",
+    "arm64"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "optionalDependencies": {
+    "@wyrd-company/deck-darwin-arm64": "0.0.0",
+    "@wyrd-company/deck-darwin-x64": "0.0.0",
+    "@wyrd-company/deck-linux-arm64": "0.0.0",
+    "@wyrd-company/deck-linux-x64": "0.0.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  }
 }

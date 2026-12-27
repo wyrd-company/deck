@@ -25,14 +25,14 @@ brew install wyrd-company/tools/deck
 
 ## npm
 
-With Node.js 22 or newer and `tar` installed:
+With Node.js 22 or newer:
 
 ```sh
 npm install --global @wyrd-company/deck
 deck --version
 ```
 
-The install script downloads the package version's exact GitHub release archive for the host's OS and CPU, verifies it against `checksums.txt`, and installs the native executable. npm lifecycle scripts must be enabled; if your policy disables them, run `node install.js` in the installed package directory or install from a release archive instead.
+The package delivers the native executable through platform-specific optional dependency packages (`@wyrd-company/deck-linux-x64`, `@wyrd-company/deck-linux-arm64`, `@wyrd-company/deck-darwin-x64`, `@wyrd-company/deck-darwin-arm64`), with no lifecycle or `postinstall` scripts, so it also works with `pnpm add --global @wyrd-company/deck`.
 
 ## APT, RPM and AUR
 
