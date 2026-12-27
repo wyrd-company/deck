@@ -13,3 +13,4 @@ internal/api/deckv1/*.pb.go linguist-generated=true
 # Binary files are never diffed or converted.
 *.png binary
 *.gif binary
+.intentional/release-model.json text eol=lf
