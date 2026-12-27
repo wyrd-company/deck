@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.4
+
+### Fixes
+
+- NATS startup failover with TLS after INFO uses the configured server list until a connection authenticates. List multiple reachable servers for startup failover.
+- Update Deck's YAML parser to v4, which tightens YAML syntax checks. Add a space before an inline comment that immediately follows a quoted configuration value. Double-quoted strings now accept escaped slashes (`\/`). Remove the backslash before an apostrophe (`\'`) inside a double-quoted value.
+- Report the exact configuration field for an invalid alias or persona name
+
 ## 0.1.3
 
 ### Fixes

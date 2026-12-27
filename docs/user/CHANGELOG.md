@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.3
+
+### Features
+
+- Publish generated command, configuration, activity, and gRPC reference pages, downloadable schemas and examples, audience/kind navigation, and dedicated CLI captures
+
+### Fixes
+
+- Add a Docker Compose example for running the service
+- Document the JetStream consumer limit for Deck deployments on NATS Server 2.15
+
 ## 0.1.2
 
 ### Fixes
