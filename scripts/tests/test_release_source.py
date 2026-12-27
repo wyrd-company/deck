@@ -171,3 +171,23 @@ class ReleaseSourceTest(unittest.TestCase):
         self.assertEqual(set(plan['hooks'].keys()), {'product-page', 'docs'})
         self.assertFalse((ROOT / '.github/workflows/submit-package.yml').exists(),
                          'submit-package.yml must be retired in favor of release-chain linux-packages')
+
+    def test_docs_only_release_publishes_only_the_docs(self):
+        # Run the real release_plan helper from cut.sh for a docs-only cut.
+        cut_script = ROOT / '.github/actions/intentional-release/cut/cut.sh'
+        plan_data = ROOT / '.github/intentional/plan.json'
+        units = json.dumps([{'id': 'deck-docs', 'version': '1.2.3', 'tag': 'deck-docs@1.2.3'}])
+        plan_proc = subprocess.run(
+            [
+                'bash', '-euo', 'pipefail', '-c',
+                'here="$(dirname "$1")"; eval "$(sed -n "/^release_plan()/,/^}/p" "$1")"; release_plan "$2" "$3"',
+                '_', str(cut_script), str(plan_data), units,
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        docs_plan = json.loads(plan_proc.stdout)
+        self.assertEqual(docs_plan['targets'], {})
+        self.assertEqual(set(docs_plan['hooks'].keys()), {'docs'})
+        self.assertEqual(docs_plan['hooks']['docs']['release_unit'], 'deck-docs')
