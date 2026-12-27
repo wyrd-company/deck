@@ -91,10 +91,10 @@ Your configuration files are outside the package and stay untouched.
 
 ## Release archives
 
-Download an archive and `checksums.txt` from the same [GitHub release](https://github.com/wyrd-company/deck/releases). Archives are named `deck_<version>_<os>_<cpu>.tar.gz`, where `<os>` is `linux` or `darwin` and `<cpu>` is `x86_64` or `aarch64`. Replace `<version>` (shown as `1.2.3` below) with the release you downloaded and verify the checksum before extracting:
+Download an archive and `SHA256SUMS` from the same [GitHub release](https://github.com/wyrd-company/deck/releases). Archives are named `deck_<version>_<os>_<cpu>.tar.gz`, where `<os>` is `linux` or `darwin` and `<cpu>` is `x86_64` or `aarch64`. Replace `<version>` (shown as `1.2.3` below) with the release you downloaded and verify the checksum before extracting:
 
 ```sh
-grep '  deck_1.2.3_linux_x86_64.tar.gz$' checksums.txt | sha256sum --check &&
+grep '  deck_1.2.3_linux_x86_64.tar.gz$' SHA256SUMS | sha256sum --check &&
   tar -xzf deck_1.2.3_linux_x86_64.tar.gz &&
   mkdir -p "$HOME/.local/bin" &&
   install -m 0755 deck "$HOME/.local/bin/deck"
