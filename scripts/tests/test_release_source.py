@@ -161,8 +161,8 @@ class ReleaseSourceTest(unittest.TestCase):
     def test_release_chain_plan_and_workflows_wired(self):
         toha = json.loads((ROOT / '.toha.json').read_text())
         app = toha['applications'][0]
-        self.assertEqual(app['template_version'], '0.5.11')
-        self.assertEqual(app['commit'], '94919af259c8f2869710d64a754523174e353681')
+        self.assertEqual(app['template_version'], '0.6.1')
+        self.assertEqual(app['commit'], '138dab2ecbdcb9633cfc66068dfb9c8a77ee9087')
         plan = json.loads((ROOT / '.github/intentional/plan.json').read_text())
         self.assertEqual(
             set(plan['targets'].keys()),
