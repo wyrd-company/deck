@@ -97,37 +97,16 @@ task release:tag PLAN=/tmp/deck-release-plan.json
 # Push the resulting bare SemVer tag (for example 1.2.3) through your git operator.
 ```
 
-Keep the saved plan outside tracked files. Never create release tags by hand.
-A main-branch push publishes nothing. A release-tag push:
+Releases are orchestrated by the Intentional Release chain (`release-chain@0.5.11` managed by Toha in `.toha.json`). When `CI` succeeds on `main`, `version.yml` cuts any pending intents, commits version bumps and changelogs, tags the release, and dispatches `release.yml`:
 
-1. Checks anonymous source-tag access, validates intentional's changelog notes,
-   and proves the pinned repo.wyrd.foo publisher contract before any publishing
-   job can run.
-2. Creates the GitHub release with Linux/macOS archives, DEB/RPM packages,
-   `checksums.txt`, and notes extracted from `CHANGELOG.md`.
-3. Publishes the multi-arch GHCR image (`:<version>` and `:latest`), generated
-   Homebrew formula to `wyrd-company/homebrew-tools`, and version-matched
-   `@wyrd-company/deck` npm wrapper.
-4. Submits the retained immutable manifest to repo.wyrd.foo, which publishes
-   APT/RPM packages and renders/publishes `wyrd-deck-bin` for AUR.
-5. After Release succeeds, publishes `docs/user/` and product metadata to
-   wyrd.foo through its v2 reusable workflow.
+1. `build.yml` verifies the release with Intentional, builds the four Linux/macOS release archives and Linux DEB/RPM packages, packs the pnpm-compatible npm launcher (`@wyrd-company/deck`) and platform binary packages (`@wyrd-company/deck-{linux,darwin}-{x64,arm64}`), renders the Homebrew formula, builds the multi-arch GHCR candidate image, and stages all files on a draft GitHub Release with build provenance attestations.
+2. `smoke.yml` tests every staged target before publishing: extracted archives on native Linux/macOS runners, npm launcher installation via a local registry with `npm` and `pnpm`, Homebrew formula installation on Linux and macOS, the candidate GHCR image by digest, and APT/RPM/AUR package builds.
+3. The publish workflows publish the GitHub Release, npm packages (via npm trusted publishing / OIDC), Homebrew formula (`wyrd-company/homebrew-tools`), GHCR image tags (`:<version>`, `:<major>.<minor>`, and `:latest`), and Linux packages to `repo.wyrd.foo` (`wyrd-deck` and `wyrd-deck-bin`).
+4. Release hooks call `publish-docs.yml` for `deck` and `deck-docs` to publish `docs/user/` and product metadata to `wyrd.foo`.
 
-The publisher is pinned in `Taskfile.yml`, `release.yml`, and `submit-package.yml`.
-Move all three pins together when its approved contract or deck allowlist changes.
-Secrets needed (configure them separately; no release task creates secrets):
-`FORMULAE_PUBLISH_KEY`, the organization's SSH deploy key with write access to
-`homebrew-tools`, `NPM_TOKEN` with publish access to `@wyrd-company/deck`,
-`REPO_WYRD_FOO_PUBLISHER_APP_ID`, `REPO_WYRD_FOO_PUBLISHER_PRIVATE_KEY`,
-`WYRD_TOOLS_DOCS_PUBLISHER_APP_ID`, and `WYRD_TOOLS_DOCS_PUBLISHER_PRIVATE_KEY`
-(the last two for the wyrd.foo documentation workflow). GitHub supplies `GITHUB_TOKEN` for release assets and GHCR; npm provenance uses
-the workflow's OIDC permission.
+Secrets needed (configure them separately; no release task creates secrets): `FORMULAE_PUBLISH_KEY`, the organization's SSH deploy key with write access to `homebrew-tools`, `REPO_WYRD_FOO_PUBLISHER_APP_ID`, `REPO_WYRD_FOO_PUBLISHER_PRIVATE_KEY`, `WYRD_TOOLS_DOCS_PUBLISHER_APP_ID`, and `WYRD_TOOLS_DOCS_PUBLISHER_PRIVATE_KEY`. GitHub supplies `GITHUB_TOKEN` for release assets and GHCR; npm publishing uses OIDC trusted publishing.
 
-Recover a failed Release job with GitHub's **Re-run failed jobs** on the original
-tag run. Recover package submission with **Submit package release**, specifying
-the successful Release run ID and tag. It verifies the run, source commit and
-tag, then reuses that run's digest-checked manifest artifact (retained for 90 days).
-A missing retained manifest fails; do not rebuild a handoff from mutable assets.
+Recover a failed release with GitHub's **Re-run failed jobs** on the original `release.yml` run, or run `abandon.yml` with the release tag to abandon it.
 
 ## Documentation and media
 

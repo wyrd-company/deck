@@ -127,57 +127,47 @@ class ReleaseSourceTest(unittest.TestCase):
         self.assertTrue(self.requests)
 
     def test_github_release_body_uses_intentional_notes(self):
-        workflow = (ROOT / '.github/workflows/release.yml').read_text()
-        self.assertIn('--release-notes=${{ runner.temp }}/release-notes.md', workflow)
-        # GoReleaser loads --release-notes in its changelog pipe, which
-        # changelog.disable skips, leaving the release body empty.
-        config = (ROOT / '.goreleaser.yaml').read_text()
-        changelog = re.search(r'^changelog:\n((?:[ #].*\n|\n)*)', config, re.MULTILINE)
-        disabled = changelog and re.search(r'^\s+disable:\s*(?!false\b)\S', changelog.group(1), re.MULTILINE)
-        self.assertFalse(disabled, 'changelog.disable drops --release-notes from the GitHub release')
+        build_workflow = (ROOT / '.github/workflows/build.yml').read_text()
+        self.assertIn('uses: ./.github/actions/intentional-release/describe', build_workflow)
+        self.assertIn('release-notes.md', build_workflow)
 
     def test_snapshot_exercises_the_published_goreleaser_version(self):
-        workflow = (ROOT / '.github/workflows/release.yml').read_text()
+        action = (ROOT / '.github/actions/build-release/action.yml').read_text()
         release_pin = re.search(
             r'uses: goreleaser/goreleaser-action@[^\n]+\n'
             r'\s+with:\n\s+distribution: goreleaser\n\s+version: (v[\d.]+)\s*$',
-            workflow, re.MULTILINE,
+            action, re.MULTILINE,
         )
         taskfile = (ROOT / 'Taskfile.yml').read_text()
         snapshot_pin = re.search(
             r'^  GORELEASER: go run github\.com/goreleaser/goreleaser/v2@(v[\d.]+)\s*$',
             taskfile, re.MULTILINE,
         )
-        self.assertIsNotNone(release_pin, 'the release workflow must pin GoReleaser')
+        self.assertIsNotNone(release_pin, 'build-release action must pin GoReleaser')
         self.assertIsNotNone(snapshot_pin, 'the snapshot task must pin GoReleaser')
         self.assertEqual(snapshot_pin[1], release_pin[1],
-                         'update the Taskfile and release workflow GoReleaser pins together')
+                         'update the Taskfile and build-release action GoReleaser pins together')
 
     def test_docs_publish_follows_release_or_a_manual_run_only(self):
         workflow = (ROOT / '.github/workflows/publish-docs.yml').read_text()
         triggers = workflow.split('\non:\n', 1)[1].split('\npermissions:', 1)[0]
-        self.assertEqual(re.findall(r'^  ([a-z_]+):', triggers, re.MULTILINE), ['workflow_run', 'workflow_dispatch'],
-                         'only a Release run or a manual run may publish docs')
+        self.assertEqual(re.findall(r'^  ([a-z_]+):', triggers, re.MULTILINE), ['workflow_call', 'workflow_dispatch'],
+                         'only a Release hook call or a manual run may publish docs')
         self.assertIn('      ref:\n', triggers)
-        self.assertIn('        required: true\n', triggers)
-        guard = workflow.split('    if: >-\n', 1)[1].split('    uses:', 1)[0]
-        for condition in ("github.event_name == 'workflow_dispatch'",
-                          "github.event.workflow_run.conclusion == 'success'",
-                          "github.event.workflow_run.event == 'push'",
-                          'github.event.workflow_run.head_repository.full_name == github.repository'):
-            self.assertIn(condition, guard)
-        self.assertIn('ref: ${{ inputs.ref || github.event.workflow_run.head_branch }}', workflow)
+        self.assertIn('WYRD_TOOLS_DOCS_PUBLISHER_APP_ID:', triggers)
+        self.assertIn('WYRD_TOOLS_DOCS_PUBLISHER_PRIVATE_KEY:', triggers)
+        self.assertIn('ref: ${{ inputs.ref || github.ref_name }}', workflow)
 
-    def test_workflow_gates_every_publishing_job(self):
-        workflow = (ROOT / '.github/workflows/release.yml').read_text()
-        compatibility = workflow.split('  compatibility:\n', 1)[1].split('  release:\n', 1)[0]
-        checkout = compatibility.split('      - name: Check anonymous release tag access', 1)[0]
-        self.assertIn('persist-credentials: false', checkout, 'checkout must not persist its token')
-        self.assertIn('run: bash scripts/check-release-source.sh "$RELEASE_TAG"', compatibility,
-                      'compatibility must run the anonymous source gate')
-        self.assertLess(compatibility.index('scripts/check-release-source.sh'),
-                        compatibility.index('Build and exercise the real pinned publisher'))
-        for job, dependency in [('release', 'compatibility'), ('npm', 'release'),
-                                ('homebrew', 'release'), ('image', 'release')]:
-            section = workflow.split(f'  {job}:\n', 1)[1].split('    steps:', 1)[0]
-            self.assertIn(f'    needs: {dependency}\n', section, job)
+    def test_release_chain_plan_and_workflows_wired(self):
+        toha = json.loads((ROOT / '.toha.json').read_text())
+        app = toha['applications'][0]
+        self.assertEqual(app['template_version'], '0.5.11')
+        self.assertEqual(app['commit'], '94919af259c8f2869710d64a754523174e353681')
+        plan = json.loads((ROOT / '.github/intentional/plan.json').read_text())
+        self.assertEqual(
+            set(plan['targets'].keys()),
+            {'github-release', 'npm', 'homebrew', 'ghcr', 'linux-packages'},
+        )
+        self.assertEqual(set(plan['hooks'].keys()), {'product-page', 'docs'})
+        self.assertFalse((ROOT / '.github/workflows/submit-package.yml').exists(),
+                         'submit-package.yml must be retired in favor of release-chain linux-packages')

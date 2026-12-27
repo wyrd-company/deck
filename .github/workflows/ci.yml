@@ -26,10 +26,11 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "26"
+      - name: Set up Intentional CLI
+        uses: ./.github/actions/intentional-release/install
       - name: Install repository check tools
         run: |
           go install github.com/go-task/task/v3/cmd/task@v3.52.0
-          npm install --global @wyrd-company/intentional@0.4.0
           python3 -m pip install --require-hashes --only-binary=:all: --no-deps -r scripts/ci-requirements.txt
           curl --fail --silent --show-error --location \
             https://github.com/openbao/openbao/releases/download/v2.7.2/openbao_2.7.2_linux_amd64.tar.gz \
@@ -64,69 +65,6 @@ jobs:
             dist/homebrew/Formula/deck.rb
           archive: true
           if-no-files-found: error
-  release-artifact-fixtures:
-    name: Upload release artifact fixture (${{ matrix.artifact }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: read
-    strategy:
-      matrix: &release_artifacts
-        include:
-          - artifact: npm-package
-            source: dist/wyrd-company-deck-0.0.0.tgz
-            upload: dist/wyrd-company-deck-*.tgz
-            destination: dist
-            rest-api: false
-          - artifact: homebrew-formula
-            source: dist/homebrew/Formula/deck.rb
-            upload: dist/homebrew/Formula/deck.rb
-            destination: homebrew
-            rest-api: false
-          - artifact: package-release-manifest
-            source: dist/release-manifest.json
-            upload: dist/release-manifest.json
-            destination: handoff
-            rest-api: true
-    steps:
-      - name: Create a fixture at the release upload path
-        env:
-          SOURCE: ${{ matrix.source }}
-        run: |
-          mkdir -p "fixture/$(dirname "$SOURCE")"
-          printf 'Release artifact fixture for %s\n' "$SOURCE" > "fixture/$SOURCE"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: ${{ matrix.artifact }}
-          path: fixture/${{ matrix.upload }}
-          archive: true
-          if-no-files-found: error
-          retention-days: 1
-  release-artifacts:
-    name: Release artifact transfer (${{ matrix.artifact }})
-    needs: release-artifact-fixtures
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: read
-    strategy:
-      fail-fast: false
-      matrix: *release_artifacts
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: ${{ matrix.artifact }}
-          path: ${{ matrix.destination }}
-          skip-decompress: false
-          digest-mismatch: error
-          # Exercise the submission workflow's REST download with a CI artifact.
-          github-token: ${{ matrix.rest-api && secrets.GITHUB_TOKEN || '' }}
-          run-id: ${{ github.run_id }}
-      - name: Verify the file is intact at the consumer's path
-        env:
-          SOURCE: ${{ matrix.source }}
-          DESTINATION: ${{ matrix.destination }}
-        run: printf 'Release artifact fixture for %s\n' "$SOURCE" | cmp - "$DESTINATION/${SOURCE##*/}"
   config-home-macos:
     name: macOS configuration home (CGO disabled)
     runs-on: macos-latest
