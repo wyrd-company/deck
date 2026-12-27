@@ -42,6 +42,8 @@ class ReleaseTest(unittest.TestCase):
         for artifact in value['artifacts']:
             self.assertEqual(artifact['sha256'], manifest.sha256(self.root / artifact['filename']))
         rendered = formula.render(self.root, '1.2.3')
+        # brew audit rejects a version that the archive URL already carries.
+        self.assertNotIn('  version "', rendered)
         for goos in ['linux', 'darwin']:
             for arch in ['aarch64', 'x86_64']:
                 file = self.root / f'deck_1.2.3_{goos}_{arch}.tar.gz'

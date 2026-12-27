@@ -13,7 +13,7 @@ def render(artifacts, version, release=None):
     lines = ['class Deck < Formula',
              '  desc "Discord conversations for agents through a secret-holding service"',
              '  homepage "https://github.com/wyrd-company/deck"',
-             f'  version "{version}"', '  license "Apache-2.0"']
+             '  license "Apache-2.0"']
     for system, goos in [('macos', 'darwin'), ('linux', 'linux')]:
         lines.append(f'  on_{system} do')
         for cpu, suffix in [('arm', 'aarch64'), ('intel', 'x86_64')]:
