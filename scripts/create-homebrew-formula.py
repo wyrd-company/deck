@@ -6,9 +6,10 @@ import re
 from pathlib import Path
 
 
-def render(artifacts, version):
+def render(artifacts, version, release=None):
     if not re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)', version):
         raise ValueError('version must be a bare stable SemVer')
+    download_tag = release or version
     lines = ['class Deck < Formula',
              '  desc "Discord conversations for agents through a secret-holding service"',
              '  homepage "https://github.com/wyrd-company/deck"',
@@ -19,7 +20,7 @@ def render(artifacts, version):
             filename = f'deck_{version}_{goos}_{suffix}.tar.gz'
             checksum = hashlib.sha256((artifacts / filename).read_bytes()).hexdigest()
             lines.extend([f'    on_{cpu} do',
-                          f'      url "https://github.com/wyrd-company/deck/releases/download/{version}/{filename}"',
+                          f'      url "https://github.com/wyrd-company/deck/releases/download/{download_tag}/{filename}"',
                           f'      sha256 "{checksum}"', '    end'])
         lines.append('  end')
     lines.extend(['  def install', '    bin.install "deck"', '  end',
@@ -32,9 +33,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--artifacts-dir', required=True, type=Path)
     parser.add_argument('--version', required=True)
+    parser.add_argument('--release')
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args()
-    text = render(args.artifacts_dir, args.version)
+    text = render(args.artifacts_dir, args.version, args.release)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(text)
 

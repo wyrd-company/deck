@@ -1,0 +1,32 @@
+name: Write deck's Homebrew formula
+description: Generates Formula/deck.rb from the release's exact archives.
+inputs:
+  release:
+    description: Staging GitHub Release tag used in archive download URLs
+    required: true
+  version:
+    description: Bare release version of deck
+    required: true
+  files-directory:
+    description: Directory holding the GitHub Release's files
+    required: true
+  output:
+    description: Output path for the rendered formula
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Render Homebrew formula
+      shell: bash
+      env:
+        RELEASE: ${{ inputs.release }}
+        VERSION: ${{ inputs.version }}
+        FILES: ${{ inputs.files-directory }}
+        OUTPUT: ${{ inputs.output }}
+      run: |
+        set -euo pipefail
+        python3 scripts/create-homebrew-formula.py \
+          --artifacts-dir "$FILES" \
+          --version "$VERSION" \
+          --release "$RELEASE" \
+          --output "$OUTPUT"

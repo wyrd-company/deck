@@ -1,0 +1,86 @@
+name: Build deck release assets
+description: Build deck's release archive (and Linux DEB/RPM packages on Linux targets) for one target with GoReleaser.
+inputs:
+  target:
+    description: Build target name (linux_x86_64, linux_aarch64, darwin_x86_64, or darwin_aarch64)
+    required: true
+  output-directory:
+    description: Directory to write this target's release files to
+    required: true
+  rehearsal:
+    description: true when rehearsing a commit without a version tag
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Install yq
+      if: inputs.rehearsal == 'true'
+      uses: ./.github/actions/intentional-release/install
+      with:
+        yq: "true"
+
+    - name: Resolve target and release version
+      id: choose
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        REHEARSAL: ${{ inputs.rehearsal }}
+      run: |
+        set -euo pipefail
+        case "$TARGET" in
+          linux_x86_64|linux_aarch64|darwin_x86_64|darwin_aarch64) ;;
+          *) echo "::error::Unknown deck release target: $TARGET"; exit 1 ;;
+        esac
+        case "$REHEARSAL" in
+          true)
+            version="$(yq -e '.products.deck.version' docs/user/docs.yml)"
+            ;;
+          false)
+            test "$GITHUB_REF_TYPE" = tag
+            version="$GITHUB_REF_NAME"
+            ;;
+          *) echo "::error::rehearsal must be true or false, not '$REHEARSAL'."; exit 1 ;;
+        esac
+        if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
+          echo "::error::'$version' is not a valid deck version."
+          exit 1
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+      with:
+        go-version-file: go.mod
+        cache: true
+        cache-dependency-path: go.sum
+
+    - name: Build release artifacts with GoReleaser
+      uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+      with:
+        distribution: goreleaser
+        version: v2.20.6
+        args: release --snapshot --clean --parallelism 2
+      env:
+        GORELEASER_CURRENT_TAG: ${{ steps.choose.outputs.version }}
+        RELEASE_VERSION: ${{ steps.choose.outputs.version }}
+
+    - name: Collect target files
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        VERSION: ${{ steps.choose.outputs.version }}
+        OUTPUT_DIRECTORY: ${{ inputs.output-directory }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$OUTPUT_DIRECTORY"
+        archive="dist/deck_${VERSION}_${TARGET}.tar.gz"
+        test -f "$archive" || { echo "::error::Expected archive $archive not found."; exit 1; }
+        cp "$archive" "$OUTPUT_DIRECTORY/"
+        if [[ "$TARGET" == linux_* ]]; then
+          for ext in deb rpm; do
+            pkg="dist/wyrd-deck_${VERSION}_${TARGET}.${ext}"
+            test -f "$pkg" || { echo "::error::Expected Linux package $pkg not found."; exit 1; }
+            cp "$pkg" "$OUTPUT_DIRECTORY/"
+          done
+        fi
